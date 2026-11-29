@@ -39,8 +39,16 @@ func (m *Model) startSetDeadline() {
 		return
 	}
 
-	// Where org puts it: on the planning line, the line just below the
-	// title, after SCHEDULED and before CLOSED.
+	m.openNewDeadline()
+}
+
+// openNewDeadline adds a "DEADLINE: " label to insert mode's planning
+// line — making the line if need be — where org puts it, after
+// SCHEDULED and before CLOSED, with a date field open after it (see
+// dateField); leaving that empty takes the label back out. For an entry
+// with no deadline yet ("gd", or Tab onto its deadline field).
+func (m *Model) openNewDeadline() {
+	b := &m.ins.buf
 	var label dateLabel
 	if planning := len(b.lines) > 1 && isPlanningLine(b.lines[1]); planning {
 		line := b.runes(1)

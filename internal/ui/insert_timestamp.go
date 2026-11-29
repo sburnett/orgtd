@@ -169,7 +169,8 @@ type dateLabel struct{ r1, c1, r2, c2 int }
 
 // dateKey handles a key while a date is being typed (see dateField):
 // Enter puts the date typed in place of the timestamp, Esc (or ctrl-c)
-// does too and leaves insert mode, and anything else edits the field —
+// does too and leaves insert mode, Tab and Shift-Tab do too and move on
+// to another field, and anything else edits the field —
 // at its end, as a tag is: typing adds, Backspace, ctrl-w and ctrl-u
 // take away.
 // With nothing typed, both keep the old date (or, for a new deadline,
@@ -184,6 +185,29 @@ func (m Model) dateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if msg.Type == tea.KeyEsc || msg.Type == tea.KeyCtrlC || m.ins.exitWhenDone {
 			return m.finishInsert()
 		}
+		return m, nil
+	case tea.KeyTab, tea.KeyShiftTab:
+		// As Enter, then on to the next (or previous) field, from the
+		// date just put in place.
+		f := m.ins.date
+		if !m.closeDateField() {
+			return m, nil
+		}
+		if m.ins.exitWhenDone {
+			return m.finishInsert()
+		}
+		dir := 1
+		if msg.Type == tea.KeyShiftTab {
+			dir = -1
+		}
+		if f.label != nil && strings.TrimSpace(f.input.String()) == "" {
+			// A new deadline left empty is gone again: on from where
+			// it was.
+			m.cycleFromNewDeadline(dir)
+			return m, nil
+		}
+		m.ins.buf.row, m.ins.buf.col = f.row, f.start
+		m.cycleInsertField(dir)
 		return m, nil
 	}
 	editAtEnd(&m.ins.date.input, msg)

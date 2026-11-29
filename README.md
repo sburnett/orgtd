@@ -975,6 +975,7 @@ goes into the entry, normal-mode commands included, until you leave.
 |---|---|
 | `Esc` / `ctrl-c` | Leave insert mode, applying the edit — one undo step for the whole session, like vim's `i`…`Esc`. Leaving an existing entry's text unchanged records nothing; emptying it out leaves it as it was; a new entry left without a title is dropped |
 | `ctrl-g` | Open what you've typed so far in `$EDITOR` (with the same comment block as normal-mode `ctrl-g`; a vim-family `$EDITOR` starts with the cursor where your caret was, in its normal mode). When it exits, the editor's version of the text is applied and you're back in normal mode, as if you'd pressed `Esc` — exiting the editor means you're done editing. If the editor fails, you stay in insert mode with what you'd typed |
+| `Tab` / `Shift-Tab` | On to the next / previous field of the entry (see Fields, below) |
 | `Enter` | New line (planning, properties and body lines go below the title, as in the file) |
 | `←`/`→`/`↑`/`↓`, `ctrl-b`/`ctrl-f`/`ctrl-p`/`ctrl-n` | Move by character / line |
 | `Home`/`End`, `ctrl-a`/`ctrl-e` | Start / end of the line — on the first line, the start and end of the title, then (pressed again) the keyword and the tags |
@@ -982,6 +983,35 @@ goes into the entry, normal-mode commands included, until you leave.
 | `Backspace`, `Delete`/`ctrl-d` | Delete the character before / under the caret, joining lines at either end of one |
 | `ctrl-w`/`alt-Backspace`, `alt-d` | Delete the word before / after the caret |
 | `ctrl-u`, `ctrl-k` | Delete to the start / end of the line (`ctrl-k` at the end joins the next line) |
+
+#### Fields
+
+`Tab` moves the caret on to the entry's next field, and `Shift-Tab` back
+to the previous one, in the order they appear in its text, wrapping
+round at either end:
+
+1. the keyword (see The keyword, below), except in `:reference`
+2. the start of the title, past any priority cookie
+3. the new tag at the end of the tags (see Tags, below)
+4. each date on the planning line, in turn (see Timestamps, below),
+   and the deadline even when there's none yet: there, a `DEADLINE: `
+   label is added where `gd` adds one, with its date field open — type
+   a date and `Tab` (or `Enter`) to keep it, or `Tab` past it with
+   nothing typed to take the label back out
+5. the slot at the end of the meetings line (see Meetings, below),
+   added as `gM` adds it, if the entry has none and `:sync-calendar`
+   has synced something to attach; tabbing past it with nothing
+   attached takes it out again
+6. the start of the body, past the planning line and properties — on a
+   new, empty line if there's no body yet, which is dropped again if
+   nothing's typed on it
+
+From somewhere that's no field — a property line, say — `Tab` goes to
+the next field after the caret and `Shift-Tab` to the one before it. In
+the tags, `Tab` first completes the tag under the caret, if it can (see
+Tags, below); in a date being typed, it puts the date in place, as
+`Enter` does, then moves on. `Tab` off the keyword in an `r` session
+makes it an ordinary edit, as `→` does.
 
 #### The keyword
 
@@ -1017,7 +1047,7 @@ and:
 
 | Key, on a timestamp | Action |
 |---|---|
-| `Enter` | Change its date, right there: the timestamp becomes an empty field in its own brackets (`<▌>` or `[▌]`), with a preview after it — the date it's replacing until you type, then what you've typed resolves to and how far off that is (`→ Fri 2026-11-20, in 3 days`), or `✗ not a date`. It takes an exact date (optionally with a time), `3d`/`2w`/`1m`/`1y`, or a phrase like `next tue`, and the usual line-editing keys (`←`/`→`, `Backspace`, `ctrl-u`, `ctrl-w`, …). `Enter` puts the new date in place, the caret just past it; `Esc` does too, and ends insert mode, as always. Left empty, either keeps the old date; a date that doesn't parse keeps the field open, saying why. The new one stays active or inactive, as the old one was; like `gd`, a phrase without a time gives a plain date, and a repeater (`+1w`) isn't kept |
+| `Enter` | Change its date, right there: the timestamp becomes an empty field in its own brackets (`<▌>` or `[▌]`), with a preview after it — the date it's replacing until you type, then what you've typed resolves to and how far off that is (`→ Fri 2026-11-20, in 3 days`), or `✗ not a date`. It takes an exact date (optionally with a time), `3d`/`2w`/`1m`/`1y`, or a phrase like `next tue`, and the usual line-editing keys (`←`/`→`, `Backspace`, `ctrl-u`, `ctrl-w`, …). `Enter` puts the new date in place, the caret just past it; `Tab`/`Shift-Tab` do too, and move on to the next / previous field; `Esc` does too, and ends insert mode, as always. Left empty, either keeps the old date; a date that doesn't parse keeps the field open, saying why. The new one stays active or inactive, as the old one was; like `gd`, a phrase without a time gives a plain date, and a repeater (`+1w`) isn't kept |
 | `Backspace`, `Delete`/`ctrl-d` | Remove it — the timestamp's highlighted, so either delete key takes it (a Mac's "delete" key is `Backspace`) |
 | Letters | Nothing — `Enter` changes the date |
 
@@ -1037,7 +1067,13 @@ line — counts as a single character too. `→` from the end of the title,
 `End` (twice, from elsewhere on the line), or `gt` moves into the tags:
 an empty tag is added at the end for a new one (`:home:errand::`), the
 caret highlights one tag at a time, and a `Tags:` list below shows the
-workspace's tags that the one under the caret could be.
+workspace's tags that the one under the caret could be. As with the
+meetings line's list (see Meetings, below), `↑`/`↓` choose one of
+them, shown in place of the tag under the caret — though nothing's
+chosen until you press one, so `Enter` keeps a new tag just as you
+typed it. Any other key takes the tag shown, then does what it
+always does: typing adds to it, `Enter` moves on to a new tag, and
+leaving the tags keeps it.
 
 | Key, in the tags | Action |
 |---|---|
@@ -1046,10 +1082,11 @@ workspace's tags that the one under the caret could be.
 | `Backspace` | Delete the tag's last character; on an empty tag, move to the one before, to carry on deleting there |
 | `ctrl-w`/`ctrl-u`/`alt-Backspace` | Empty the tag under the caret |
 | `Delete`/`ctrl-d` | Remove the tag under the caret |
-| `Tab` | Complete the tag under the caret to the workspace tag it starts, or as far as several share |
+| `↑`/`↓` | Choose the tag above / below in the `Tags:` list, shown in place of the tag under the caret; `↑` off the top goes back to the tag as typed, and `↓` with nothing listed leaves the tags, to the line below |
+| `Tab` | Complete the tag under the caret to the workspace tag it starts, or as far as several share, staying on it if they share no more. With nothing to complete — an empty tag, one that's already a workspace tag, or one none starts with — on to the next field instead (see Fields, above) |
 | `Enter`, `End` | On to the new tag at the end, to type another |
 | `←`/`→` | The tag before / after; `←` from the first leaves the tags, to the end of the title |
-| `Home`, `↓` | Leave the tags, to the title's start / the line below |
+| `Home` | Leave the tags, to the title's start |
 
 When the caret leaves the tags (or insert mode ends), they're written
 back: empty ones dropped, and any that repeat an earlier one. Elsewhere
@@ -1073,6 +1110,7 @@ above).
 | Letters, `Space`, … | Type into the slot, filtering the list by title or attendee tag |
 | `↑`/`↓` | On the slot, the meeting above / below in the list; on a meeting, the line above / below |
 | `Enter` | On the slot, attach the highlighted meeting — or detach it, if it's already on the line — and clear the filter; on a meeting, on to the slot |
+| `Tab` / `Shift-Tab` | On to the next / previous field (see Fields, above), discarding the filter — `Enter` attaches |
 | `Backspace` | On the slot, delete the filter's last character, or, with none, on to the meeting before; on a meeting, detach it |
 | `Delete`/`ctrl-d` | Detach the meeting under the caret |
 | `ctrl-w`/`ctrl-u` | Clear the filter |

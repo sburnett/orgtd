@@ -184,7 +184,8 @@ func (m *Model) infoBufferHeight() int {
 // than it has to:
 //
 //   - "Tags:" — in insert mode's tag area, the workspace tags the one
-//     under the caret could be (see insert_tags.go); or while "gt" is
+//     under the caret could be, the one chosen with ↑/↓ in reverse
+//     video (see insertTagLines); or while "gt" is
 //     prompting for a calendar event's tag (tagMode) and there's
 //     more than one completion match (see completeTagInput), the
 //     matches themselves, one per line, instead of the old single

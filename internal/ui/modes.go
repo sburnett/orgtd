@@ -157,7 +157,7 @@ func init() {
 					return m.appendInfoSectionRendered(nil, "Meetings:", m.insertMeetingLines())
 				}
 				if m.ins.inTags {
-					return m.appendInfoSection(nil, "Tags:", m.insertTagMatches())
+					return m.appendInfoSectionRendered(nil, "Tags:", m.insertTagLines())
 				}
 				if !m.ins.onKeyword {
 					return nil
@@ -166,7 +166,7 @@ func init() {
 				return m.appendInfoSectionRendered(nil, "Status:", m.statusLines(m.statusCandidateIndex(kw)))
 			},
 			prompt: func(m *Model) string {
-				hint := "(Esc: done, ctrl-g: edit in $EDITOR)"
+				hint := "(Tab: next field, Esc: done, ctrl-g: edit in $EDITOR)"
 				if m.ins.date != nil {
 					hint = "(date: Enter when done, empty keeps it; Esc: done)"
 				} else if m.ins.note != nil {
@@ -178,7 +178,7 @@ func init() {
 				} else if e != nil && e.active {
 					hint = "(meeting: Backspace/Delete detaches it, ←/→ for the others; Esc: done)"
 				} else if m.ins.inTags {
-					hint = "(tags: type to edit this one, Enter for a new one, Tab completes; Esc: done)"
+					hint = "(tags: type to edit this one, ↑/↓ to choose, Enter for a new one, Tab completes or moves on; Esc: done)"
 				} else if _, ok := m.onTimestamp(); ok {
 					hint = "(date: Enter to change it, Backspace/Delete to remove it; Esc: done)"
 				}

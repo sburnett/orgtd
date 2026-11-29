@@ -1,8 +1,8 @@
 package ui
 
 import (
-	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -68,6 +68,7 @@ func (m *Model) leaveTags() {
 	if !m.ins.inTags {
 		return
 	}
+	m.takeTagChoice()
 	var tags []string
 	seen := map[string]bool{}
 	for _, t := range m.ins.tags {
@@ -82,7 +83,7 @@ func (m *Model) leaveTags() {
 		line = strings.TrimRight(line, " ") + "   :" + strings.Join(tags, ":") + ":"
 	}
 	b.lines = append([]string{line}, b.lines[1:]...)
-	m.ins.inTags, m.ins.tags, m.ins.tagIdx = false, nil, 0
+	m.ins.inTags, m.ins.tags, m.ins.tagIdx, m.ins.tagChoice = false, nil, 0, 0
 	b.row, b.col, b.goal = 0, m.insertTitleEnd(), -1
 }
 
@@ -144,6 +145,14 @@ func (m *Model) insertTagsKey(msg tea.KeyMsg) (handled bool) {
 	if !m.ins.inTags {
 		return m.titleEndKey(msg)
 	}
+	// ↑/↓ choose from the list; any other key takes the tag chosen, as
+	// shown, then acts on it as on one typed.
+	choice := m.ins.tagChoice
+	switch msg.Type {
+	case tea.KeyUp, tea.KeyCtrlP, tea.KeyDown, tea.KeyCtrlN:
+	default:
+		m.takeTagChoice()
+	}
 	cur := m.ins.tags[m.ins.tagIdx]
 	switch msg.Type {
 	case tea.KeyRunes:
@@ -192,8 +201,9 @@ func (m *Model) insertTagsKey(msg tea.KeyMsg) (handled bool) {
 	case tea.KeyEnter:
 		// Done with this one: on to a new tag.
 		m.ins.tagIdx = len(m.ins.tags) - 1
-	case tea.KeyTab:
-		m.completeInsertTag()
+	case tea.KeyUp, tea.KeyCtrlP:
+		// Up the list, and off its top back to the tag as typed.
+		m.ins.tagChoice = max(0, choice-1)
 	case tea.KeyLeft, tea.KeyCtrlB, tea.KeyCtrlLeft:
 		m.moveTag(-1)
 	case tea.KeyRight, tea.KeyCtrlF, tea.KeyCtrlRight:
@@ -204,10 +214,16 @@ func (m *Model) insertTagsKey(msg tea.KeyMsg) (handled bool) {
 		m.leaveTags()
 		_, m.ins.buf.col = m.insertKeyword()
 	case tea.KeyDown, tea.KeyCtrlN:
-		m.leaveTags()
-		m.ins.buf.down()
+		// Down the list — or, with nothing listed, the line below.
+		n := len(m.insertTagMatches())
+		if n == 0 {
+			m.leaveTags()
+			m.ins.buf.down()
+			break
+		}
+		m.ins.tagChoice = min(n, choice+1)
 	}
-	// Anything else (Space, ↑, ...) has nowhere to go.
+	// Anything else (Space, ...) has nowhere to go.
 	return true
 }
 
@@ -257,19 +273,24 @@ func (m *Model) titleEndKey(msg tea.KeyMsg) bool {
 	return false
 }
 
-// completeInsertTag completes the tag under the caret against every tag
-// in the workspace, as "gt"'s prompt did: to the one tag it's a prefix
-// of, or as far as several share (the "Tags:" list below shows which).
-func (m *Model) completeInsertTag() {
+// tabCompletesTag is Tab in the tag area: it completes the tag under
+// the caret against every tag in the workspace, as "gt"'s prompt did —
+// to the one tag it's a prefix of, or as far as several share (the
+// "Tags:" list below shows which), staying put if they share no more.
+// It reports false, leaving Tab to move on to the next field, when
+// there's nothing to complete: an empty tag, one that's already a tag
+// in the workspace, or one no tag starts with — as one chosen from the
+// list with ↑/↓ always is (see takeTagChoice).
+func (m *Model) tabCompletesTag() bool {
+	m.takeTagChoice()
 	cur := m.ins.tags[m.ins.tagIdx]
+	if cur == "" || slices.Contains(m.workspaceTags(), cur) {
+		return false
+	}
 	matches := m.insertTagMatches()
 	switch len(matches) {
 	case 0:
-		if cur == "" {
-			m.message = "No existing tags"
-		} else {
-			m.message = fmt.Sprintf("No existing tag starting with %q", cur)
-		}
+		return false
 	case 1:
 		m.setTag(matches[0])
 	default:
@@ -277,6 +298,7 @@ func (m *Model) completeInsertTag() {
 			m.setTag(common)
 		}
 	}
+	return true
 }
 
 // insertTagMatches returns the workspace's tags the tag under the caret
@@ -299,15 +321,66 @@ func (m *Model) insertTagMatches() []string {
 	return out
 }
 
+// insertTagLines is the info buffer's "Tags:" list in the tag area:
+// the workspace tags the one under the caret could be (see
+// insertTagMatches), the one chosen with ↑/↓ in reverse video, as
+// insertMeetingLines draws its list. nil if there are none.
+func (m Model) insertTagLines() []string {
+	matches := m.insertTagMatches()
+	if len(matches) == 0 {
+		return nil
+	}
+	lines := make([]string, len(matches))
+	for i, t := range matches {
+		if i == m.ins.tagChoice-1 {
+			lines[i] = m.cursorStyle().Render(" " + t)
+		} else {
+			lines[i] = m.panelFgStyle().Background(m.overlayBg()).Render(" " + t)
+		}
+	}
+	return windowPickerLines(lines, max(0, m.ins.tagChoice-1), maxInfoBufferLines, func(text string) string {
+		return m.statusStyle().Background(m.overlayBg()).Render(text)
+	})
+}
+
+// chosenTag is the tag chosen from the "Tags:" list with ↑/↓, if one
+// is (see insertSession.tagChoice).
+func (m *Model) chosenTag() (string, bool) {
+	choice := m.ins.tagChoice
+	if choice <= 0 {
+		return "", false
+	}
+	matches := m.insertTagMatches()
+	if choice > len(matches) {
+		return "", false
+	}
+	return matches[choice-1], true
+}
+
+// takeTagChoice makes the tag chosen from the list, if one is, the tag
+// under the caret, as it's already shown (see tagsDisplay).
+func (m *Model) takeTagChoice() {
+	t, ok := m.chosenTag()
+	m.ins.tagChoice = 0
+	if ok {
+		m.setTag(t)
+	}
+}
+
 // tagsDisplay returns insert mode's first line as drawn in the tag
 // area — the title, then the tags with the empty one at the end — and
 // the [c0, c1) runes of it the caret covers: the tag under it, or a
-// blank cell between its colons if it's empty.
+// blank cell between its colons if it's empty. A tag chosen from the
+// list with ↑/↓ shows in place of the one typed.
 func (m *Model) tagsDisplay() (rs []rune, c0, c1 int) {
 	rs = []rune(strings.TrimRight(m.ins.buf.lines[0], " "))
 	rs = append(rs, []rune("   :")...)
+	chosen, isChosen := m.chosenTag()
 	for i, t := range m.ins.tags {
 		if i == m.ins.tagIdx {
+			if isChosen {
+				t = chosen
+			}
 			c0 = len(rs)
 			if t == "" {
 				t = " "

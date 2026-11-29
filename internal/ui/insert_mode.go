@@ -59,6 +59,12 @@ type insertSession struct {
 	inTags bool
 	tags   []string
 	tagIdx int
+	// tagChoice is the tag highlighted in the "Tags:" list below, chosen
+	// with ↑/↓: 1 + its index in insertTagMatches, or 0 for none. It's
+	// shown in place of the tag under the caret, which keeps the text
+	// as typed (what the list matches) until any other key takes the
+	// choice (see takeTagChoice).
+	tagChoice int
 
 	// meet is the meetings line standing in for the entry's meeting
 	// properties, if it has any (see insert_meetings.go).
@@ -175,8 +181,9 @@ func (m *Model) resumeInsertFromEditor(text string) {
 
 // updateInsertMode handles a key in insert mode: text and the usual
 // line-editing keys (arrows, home/end, and the emacs/readline ones a
-// terminal prompt has) go to the buffer; Esc or ctrl-c applies it and
-// returns to normal mode; ctrl-g opens it in $EDITOR.
+// terminal prompt has) go to the buffer; Tab and Shift-Tab move between
+// the entry's fields; Esc or ctrl-c applies it and returns to normal
+// mode; ctrl-g opens it in $EDITOR.
 func (m Model) updateInsertMode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	m.message = ""
 	if m.ins.note != nil {
@@ -192,6 +199,18 @@ func (m Model) updateInsertMode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.leaveTags()
 		m.expandMeetings()
 		return m, m.editInsertInEditor()
+	case tea.KeyTab, tea.KeyShiftTab:
+		// On to the next field (see insert_fields.go) — unless, in the
+		// tags, there's a tag to complete first.
+		if msg.Type == tea.KeyTab && m.ins.inTags && m.tabCompletesTag() {
+			return m, nil
+		}
+		dir := 1
+		if msg.Type == tea.KeyShiftTab {
+			dir = -1
+		}
+		m.cycleInsertField(dir)
+		return m, nil
 	}
 	if m.insertMeetingsKey(msg) || m.insertTagsKey(msg) || m.insertKeywordKey(msg) || m.insertTimestampKey(msg) {
 		return m, nil

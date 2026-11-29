@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -243,8 +244,11 @@ func TestTabOnAnAmbiguousPrefixAndTheTagsList(t *testing.T) {
 	}
 	m = typeKeys(m, "z")
 	m = sendKey(m, "tab")
-	if !strings.Contains(m.message, "No existing tag") {
-		t.Errorf("Tab with no match: message %q", m.message)
+	if m.ins.inTags {
+		t.Errorf("Tab with no match stayed in the tags; want it on to the next field")
+	}
+	if _, tags := splitTitleTags(m.ins.buf.lines[0]); !slices.Contains(tags, "fez") {
+		t.Errorf("tags %q after Tab, want fez kept", tags)
 	}
 }
 
@@ -344,5 +348,110 @@ func TestEmptyingTheLastTagLeavesOneNewTag(t *testing.T) {
 	m = sendCtrl(m, tea.KeyCtrlU)
 	if got := m.ins.tags; len(got) != 1 || got[0] != "" {
 		t.Errorf("ctrl-u on the last tag: tags %q, want just the one empty tag", got)
+	}
+}
+
+func TestArrowsChooseATagFromTheList(t *testing.T) {
+	m := New(loadFixture(t))
+	m.width, m.height = 80, 40
+	m.cursor = findRow(t, m, "Learn Go generics")
+	m.currentHeadline().Tags = []string{"features"} // shares "fe" with feedback
+	m = gtOn(t, m, untaggedTitle)
+	m = typeKeys(m, "fe")
+	matches := m.insertTagMatches()
+	if len(matches) != 2 {
+		t.Fatalf("matches for \"fe\" = %q, want two", matches)
+	}
+
+	m = sendCtrl(m, tea.KeyDown)
+	m = sendCtrl(m, tea.KeyDown)
+	m = sendCtrl(m, tea.KeyDown) // stops at the last
+	if m.ins.tagChoice != 2 || !m.ins.inTags {
+		t.Fatalf("↓↓↓: choice %d, inTags %v; want the second tag chosen", m.ins.tagChoice, m.ins.inTags)
+	}
+	m = sendCtrl(m, tea.KeyUp)
+	if m.ins.tagChoice != 1 {
+		t.Fatalf("↑: choice %d, want the first", m.ins.tagChoice)
+	}
+	if lines := m.insertTagLines(); !strings.Contains(lines[0], m.cursorStyle().Render(" "+matches[0])) {
+		t.Errorf("chosen tag not highlighted: %q", lines[0])
+	}
+	m = sendKey(m, "enter")
+	if got := m.ins.tags; len(got) != 2 || got[0] != matches[0] || m.ins.tagIdx != 1 || m.ins.tagChoice != 0 {
+		t.Errorf("Enter: tags %q, caret %d, choice %d; want %q taken, on to a new tag", got, m.ins.tagIdx, m.ins.tagChoice, matches[0])
+	}
+}
+
+func TestUpOffTheListKeepsTheTagAsTyped(t *testing.T) {
+	m := gtOn(t, New(loadFixture(t)), untaggedTitle)
+	m = typeKeys(m, "fe")
+	m = sendCtrl(m, tea.KeyDown)
+	m = sendCtrl(m, tea.KeyUp)
+	m = sendKey(m, "enter")
+	if got := m.ins.tags[0]; got != "fe" {
+		t.Errorf("Enter with nothing chosen = %q, want fe as typed", got)
+	}
+}
+
+func TestTheChosenTagShowsInlineAndTypingCarriesOnFromIt(t *testing.T) {
+	m := gtOn(t, New(loadFixture(t)), untaggedTitle)
+	m = sendCtrl(m, tea.KeyDown) // an empty tag lists every tag
+	chosen, ok := m.chosenTag()
+	if !ok {
+		t.Fatalf("↓ on an empty tag chose nothing")
+	}
+	rs, c0, c1 := m.tagsDisplay()
+	if got := string(rs[c0:c1]); got != chosen {
+		t.Errorf("tag shown under the caret = %q, want the chosen %q", got, chosen)
+	}
+	if m.ins.tags[m.ins.tagIdx] != "" {
+		t.Errorf("choosing changed the typed tag to %q before it was taken", m.ins.tags[m.ins.tagIdx])
+	}
+	m = typeKeys(m, "x")
+	if got := m.ins.tags[m.ins.tagIdx]; got != chosen+"x" || m.ins.tagChoice != 0 {
+		t.Errorf("typing after choosing: tag %q, choice %d; want %q", got, m.ins.tagChoice, chosen+"x")
+	}
+}
+
+func TestUpOffTheListShowsTheTypedTagAgain(t *testing.T) {
+	m := gtOn(t, New(loadFixture(t)), untaggedTitle)
+	m = typeKeys(m, "fe")
+	m = sendCtrl(m, tea.KeyDown)
+	m = sendCtrl(m, tea.KeyUp)
+	rs, c0, c1 := m.tagsDisplay()
+	if got := string(rs[c0:c1]); got != "fe" {
+		t.Errorf("tag shown = %q, want fe as typed", got)
+	}
+}
+
+func TestTabTakesTheChosenTagAndMovesOn(t *testing.T) {
+	m := gtOn(t, New(loadFixture(t)), untaggedTitle)
+	m = typeKeys(m, "f")
+	m = sendCtrl(m, tea.KeyDown)
+	m = sendKey(m, "tab")
+	if m.ins.inTags {
+		t.Fatalf("Tab on a chosen tag stayed in the tags")
+	}
+	if _, tags := splitTitleTags(m.ins.buf.lines[0]); len(tags) != 1 || tags[0] != "feedback" {
+		t.Errorf("tags %q, want [feedback]", tags)
+	}
+}
+
+func TestEscKeepsTheChosenTag(t *testing.T) {
+	m := gtOn(t, New(loadFixture(t)), untaggedTitle)
+	m = typeKeys(m, "f")
+	m = sendCtrl(m, tea.KeyDown)
+	m = sendKey(m, "esc")
+	if got := m.currentHeadline().Tags; len(got) != 1 || got[0] != "feedback" {
+		t.Errorf("Tags = %v, want [feedback]", got)
+	}
+}
+
+func TestDownWithNothingListedLeavesTheTags(t *testing.T) {
+	m := gtOn(t, New(loadFixture(t)), untaggedTitle)
+	m = typeKeys(m, "zzz")
+	m = sendCtrl(m, tea.KeyDown)
+	if m.ins.inTags || m.ins.buf.row != 1 {
+		t.Errorf("↓ with no matches: inTags %v row %d; want the line below", m.ins.inTags, m.ins.buf.row)
 	}
 }
