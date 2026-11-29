@@ -1,6 +1,7 @@
 package ui
 
 import (
+	tea "github.com/charmbracelet/bubbletea"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -52,8 +53,8 @@ func TestGXOpensMeetingPickerAfterCaptureCommits(t *testing.T) {
 		t.Fatalf("meeting picker's target = %+v, want the just-captured entry", target)
 	}
 
-	m, _ = sendKeyCmd(m, "enter")
-	if got := target.Properties["GCAL_RECURRING_EVENT_IDS"]; got != "series-standup" {
+	m = pickMeeting(m)
+	if got := m.currentHeadline().Properties["GCAL_RECURRING_EVENT_IDS"]; got != "series-standup" {
 		t.Errorf("GCAL_RECURRING_EVENT_IDS = %q, want %q", got, "series-standup")
 	}
 }
@@ -479,20 +480,26 @@ func TestGMEnterAttachesHighlightedMeeting(t *testing.T) {
 	})
 	m := New(ws)
 	m.cursor = findRow(t, m, "Call the vet about Fido's checkup")
-	target := m.currentHeadline()
 
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
 	m, _ = sendKeyCmd(m, "enter")
 
-	if m.mode != normalMode {
-		t.Fatalf("mode = %v, want normalMode after Enter", m.mode)
+	if !inMeetingSlot(m) {
+		t.Fatalf("Enter left the meeting slot; it should stay for more, as gt does")
 	}
-	if got := target.Properties["GCAL_RECURRING_EVENT_IDS"]; got != "series-standup" {
+	if drawn := drawnInsert(m); !strings.Contains(drawn, ":MEETINGS: [Weekly Standup] [") {
+		t.Errorf("drawn line after Enter:\n%s", drawn)
+	}
+	m = press(m, tea.KeyEsc)
+	if m.mode != normalMode {
+		t.Fatalf("mode = %v, want normalMode after Esc", m.mode)
+	}
+	if got := m.currentHeadline().Properties["GCAL_RECURRING_EVENT_IDS"]; got != "series-standup" {
 		t.Errorf("GCAL_RECURRING_EVENT_IDS = %q, want %q", got, "series-standup")
 	}
 	wantLink := "[[https://calendar.google.com/event?eid=standup-1][Weekly Standup]]"
-	if got := target.Properties["GCAL_RECURRING_EVENT_LINKS"]; got != wantLink {
+	if got := m.currentHeadline().Properties["GCAL_RECURRING_EVENT_LINKS"]; got != wantLink {
 		t.Errorf("GCAL_RECURRING_EVENT_LINKS = %q, want %q", got, wantLink)
 	}
 }
@@ -551,21 +558,20 @@ func TestGMAttachOneOffEventUsesEventProperties(t *testing.T) {
 	})
 	m := New(ws)
 	m.cursor = findRow(t, m, "Call the vet about Fido's checkup")
-	target := m.currentHeadline()
 
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
-	m, _ = sendKeyCmd(m, "enter")
+	m = pickMeeting(m)
 
-	if got := target.Properties["GCAL_EVENT_IDS"]; got != "kickoff-1" {
+	if got := m.currentHeadline().Properties["GCAL_EVENT_IDS"]; got != "kickoff-1" {
 		t.Errorf("GCAL_EVENT_IDS = %q, want %q", got, "kickoff-1")
 	}
 	wantLink := "[[https://calendar.google.com/event?eid=kickoff-1][Client Kickoff]]"
-	if got := target.Properties["GCAL_EVENT_LINKS"]; got != wantLink {
+	if got := m.currentHeadline().Properties["GCAL_EVENT_LINKS"]; got != wantLink {
 		t.Errorf("GCAL_EVENT_LINKS = %q, want %q", got, wantLink)
 	}
-	if _, ok := target.Properties["GCAL_RECURRING_EVENT_IDS"]; ok {
-		t.Errorf("GCAL_RECURRING_EVENT_IDS = %q, want untouched (this is a one-off event)", target.Properties["GCAL_RECURRING_EVENT_IDS"])
+	if _, ok := m.currentHeadline().Properties["GCAL_RECURRING_EVENT_IDS"]; ok {
+		t.Errorf("GCAL_RECURRING_EVENT_IDS = %q, want untouched (this is a one-off event)", m.currentHeadline().Properties["GCAL_RECURRING_EVENT_IDS"])
 	}
 }
 
@@ -588,13 +594,13 @@ func TestGMEnterOnAttachedOneOffEventDetaches(t *testing.T) {
 
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
-	m, _ = sendKeyCmd(m, "enter")
+	m = pickMeeting(m)
 
-	if _, ok := target.Properties["GCAL_EVENT_IDS"]; ok {
-		t.Errorf("GCAL_EVENT_IDS = %q, want removed after re-selecting an attached one-off event", target.Properties["GCAL_EVENT_IDS"])
+	if _, ok := m.currentHeadline().Properties["GCAL_EVENT_IDS"]; ok {
+		t.Errorf("GCAL_EVENT_IDS = %q, want removed after re-selecting an attached one-off event", m.currentHeadline().Properties["GCAL_EVENT_IDS"])
 	}
-	if _, ok := target.Properties["GCAL_EVENT_LINKS"]; ok {
-		t.Errorf("GCAL_EVENT_LINKS = %q, want removed along with the ID", target.Properties["GCAL_EVENT_LINKS"])
+	if _, ok := m.currentHeadline().Properties["GCAL_EVENT_LINKS"]; ok {
+		t.Errorf("GCAL_EVENT_LINKS = %q, want removed along with the ID", m.currentHeadline().Properties["GCAL_EVENT_LINKS"])
 	}
 }
 
@@ -612,7 +618,6 @@ func TestGMOneOffAndRecurringCandidatesCoexist(t *testing.T) {
 	})
 	m := New(ws)
 	m.cursor = findRow(t, m, "Call the vet about Fido's checkup")
-	target := m.currentHeadline()
 
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
@@ -625,13 +630,13 @@ func TestGMOneOffAndRecurringCandidatesCoexist(t *testing.T) {
 	if len(matches) != 1 || matches[0].Title != "Client Kickoff" {
 		t.Fatalf("filtered matches = %+v, want just Client Kickoff", matches)
 	}
-	m, _ = sendKeyCmd(m, "enter")
+	m = pickMeeting(m)
 
-	if got := target.Properties["GCAL_EVENT_IDS"]; got != "kickoff-1" {
+	if got := m.currentHeadline().Properties["GCAL_EVENT_IDS"]; got != "kickoff-1" {
 		t.Errorf("GCAL_EVENT_IDS = %q, want %q", got, "kickoff-1")
 	}
-	if _, ok := target.Properties["GCAL_RECURRING_EVENT_IDS"]; ok {
-		t.Errorf("GCAL_RECURRING_EVENT_IDS = %q, want untouched (only the one-off event was picked)", target.Properties["GCAL_RECURRING_EVENT_IDS"])
+	if _, ok := m.currentHeadline().Properties["GCAL_RECURRING_EVENT_IDS"]; ok {
+		t.Errorf("GCAL_RECURRING_EVENT_IDS = %q, want untouched (only the one-off event was picked)", m.currentHeadline().Properties["GCAL_RECURRING_EVENT_IDS"])
 	}
 }
 
@@ -648,29 +653,28 @@ func TestGMAttachOneOffEventIsUndoable(t *testing.T) {
 	})
 	m := New(ws)
 	m.cursor = findRow(t, m, "Call the vet about Fido's checkup")
-	target := m.currentHeadline()
 
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
-	m, _ = sendKeyCmd(m, "enter")
-	if got := target.Properties["GCAL_EVENT_IDS"]; got != "kickoff-1" {
+	m = pickMeeting(m)
+	if got := m.currentHeadline().Properties["GCAL_EVENT_IDS"]; got != "kickoff-1" {
 		t.Fatalf("setup: GCAL_EVENT_IDS = %q, want kickoff-1", got)
 	}
 
 	m = sendKey(m, "u")
-	if _, ok := target.Properties["GCAL_EVENT_IDS"]; ok {
-		t.Errorf("after undo, GCAL_EVENT_IDS = %q, want removed", target.Properties["GCAL_EVENT_IDS"])
+	if _, ok := m.currentHeadline().Properties["GCAL_EVENT_IDS"]; ok {
+		t.Errorf("after undo, GCAL_EVENT_IDS = %q, want removed", m.currentHeadline().Properties["GCAL_EVENT_IDS"])
 	}
-	if _, ok := target.Properties["GCAL_EVENT_LINKS"]; ok {
-		t.Errorf("after undo, GCAL_EVENT_LINKS = %q, want removed too", target.Properties["GCAL_EVENT_LINKS"])
+	if _, ok := m.currentHeadline().Properties["GCAL_EVENT_LINKS"]; ok {
+		t.Errorf("after undo, GCAL_EVENT_LINKS = %q, want removed too", m.currentHeadline().Properties["GCAL_EVENT_LINKS"])
 	}
 
 	m = sendKey(m, "ctrl+r")
-	if got := target.Properties["GCAL_EVENT_IDS"]; got != "kickoff-1" {
+	if got := m.currentHeadline().Properties["GCAL_EVENT_IDS"]; got != "kickoff-1" {
 		t.Errorf("after redo, GCAL_EVENT_IDS = %q, want kickoff-1", got)
 	}
 	wantLink := "[[https://calendar.google.com/event?eid=kickoff-1][Client Kickoff]]"
-	if got := target.Properties["GCAL_EVENT_LINKS"]; got != wantLink {
+	if got := m.currentHeadline().Properties["GCAL_EVENT_LINKS"]; got != wantLink {
 		t.Errorf("after redo, GCAL_EVENT_LINKS = %q, want %q", got, wantLink)
 	}
 }
@@ -692,13 +696,13 @@ func TestGMEnterOnAttachedMeetingDetaches(t *testing.T) {
 
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
-	m, _ = sendKeyCmd(m, "enter")
+	m = pickMeeting(m)
 
-	if _, ok := target.Properties["GCAL_RECURRING_EVENT_IDS"]; ok {
-		t.Errorf("GCAL_RECURRING_EVENT_IDS = %q, want removed after re-selecting an attached meeting", target.Properties["GCAL_RECURRING_EVENT_IDS"])
+	if _, ok := m.currentHeadline().Properties["GCAL_RECURRING_EVENT_IDS"]; ok {
+		t.Errorf("GCAL_RECURRING_EVENT_IDS = %q, want removed after re-selecting an attached meeting", m.currentHeadline().Properties["GCAL_RECURRING_EVENT_IDS"])
 	}
-	if _, ok := target.Properties["GCAL_RECURRING_EVENT_LINKS"]; ok {
-		t.Errorf("GCAL_RECURRING_EVENT_LINKS = %q, want removed along with the ID", target.Properties["GCAL_RECURRING_EVENT_LINKS"])
+	if _, ok := m.currentHeadline().Properties["GCAL_RECURRING_EVENT_LINKS"]; ok {
+		t.Errorf("GCAL_RECURRING_EVENT_LINKS = %q, want removed along with the ID", m.currentHeadline().Properties["GCAL_RECURRING_EVENT_LINKS"])
 	}
 }
 
@@ -720,19 +724,18 @@ func TestGMAttachDetachKeepsIDsAndLinksAligned(t *testing.T) {
 	})
 	m := New(ws)
 	m.cursor = findRow(t, m, "Call the vet about Fido's checkup")
-	target := m.currentHeadline()
 
 	// Attach standup, then planning (in that order).
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
 	m = typeKeys(m, "standup")
-	m, _ = sendKeyCmd(m, "enter")
+	m = pickMeeting(m)
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
 	m = typeKeys(m, "planning")
-	m, _ = sendKeyCmd(m, "enter")
+	m = pickMeeting(m)
 
-	if got := target.Properties["GCAL_RECURRING_EVENT_IDS"]; got != "series-standup series-planning" {
+	if got := m.currentHeadline().Properties["GCAL_RECURRING_EVENT_IDS"]; got != "series-standup series-planning" {
 		t.Fatalf("setup: GCAL_RECURRING_EVENT_IDS = %q, want series-standup series-planning", got)
 	}
 
@@ -740,13 +743,13 @@ func TestGMAttachDetachKeepsIDsAndLinksAligned(t *testing.T) {
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
 	m = typeKeys(m, "standup")
-	m, _ = sendKeyCmd(m, "enter")
+	m = pickMeeting(m)
 
-	if got := target.Properties["GCAL_RECURRING_EVENT_IDS"]; got != "series-planning" {
+	if got := m.currentHeadline().Properties["GCAL_RECURRING_EVENT_IDS"]; got != "series-planning" {
 		t.Errorf("GCAL_RECURRING_EVENT_IDS = %q, want just series-planning", got)
 	}
 	wantLink := "[[https://calendar.google.com/event?eid=planning-1][Sprint Planning]]"
-	if got := target.Properties["GCAL_RECURRING_EVENT_LINKS"]; got != wantLink {
+	if got := m.currentHeadline().Properties["GCAL_RECURRING_EVENT_LINKS"]; got != wantLink {
 		t.Errorf("GCAL_RECURRING_EVENT_LINKS = %q, want just Sprint Planning's link (not Standup's, and not misaligned)", got)
 	}
 }
@@ -769,9 +772,9 @@ func TestGMEnterPreservesOtherAttachedMeetings(t *testing.T) {
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
 	m = typeKeys(m, "standup")
-	m, _ = sendKeyCmd(m, "enter")
+	m = pickMeeting(m)
 
-	got := target.Properties["GCAL_RECURRING_EVENT_IDS"]
+	got := m.currentHeadline().Properties["GCAL_RECURRING_EVENT_IDS"]
 	if got != "series-planning series-standup" && got != "series-standup series-planning" {
 		t.Errorf("GCAL_RECURRING_EVENT_IDS = %q, want both series present", got)
 	}
@@ -788,7 +791,6 @@ func TestGMEscCancelsWithoutChangingProperty(t *testing.T) {
 	})
 	m := New(ws)
 	m.cursor = findRow(t, m, "Call the vet about Fido's checkup")
-	target := m.currentHeadline()
 
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
@@ -797,8 +799,8 @@ func TestGMEscCancelsWithoutChangingProperty(t *testing.T) {
 	if m.mode != normalMode {
 		t.Fatalf("mode = %v, want normalMode after Esc", m.mode)
 	}
-	if _, ok := target.Properties["GCAL_RECURRING_EVENT_IDS"]; ok {
-		t.Errorf("GCAL_RECURRING_EVENT_IDS = %q, want untouched after Esc", target.Properties["GCAL_RECURRING_EVENT_IDS"])
+	if _, ok := m.currentHeadline().Properties["GCAL_RECURRING_EVENT_IDS"]; ok {
+		t.Errorf("GCAL_RECURRING_EVENT_IDS = %q, want untouched after Esc", m.currentHeadline().Properties["GCAL_RECURRING_EVENT_IDS"])
 	}
 }
 
@@ -813,29 +815,28 @@ func TestGMAttachIsUndoable(t *testing.T) {
 	})
 	m := New(ws)
 	m.cursor = findRow(t, m, "Call the vet about Fido's checkup")
-	target := m.currentHeadline()
 
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
-	m, _ = sendKeyCmd(m, "enter")
-	if got := target.Properties["GCAL_RECURRING_EVENT_IDS"]; got != "series-standup" {
+	m = pickMeeting(m)
+	if got := m.currentHeadline().Properties["GCAL_RECURRING_EVENT_IDS"]; got != "series-standup" {
 		t.Fatalf("setup: GCAL_RECURRING_EVENT_IDS = %q, want series-standup", got)
 	}
 
 	m = sendKey(m, "u")
-	if _, ok := target.Properties["GCAL_RECURRING_EVENT_IDS"]; ok {
-		t.Errorf("after undo, GCAL_RECURRING_EVENT_IDS = %q, want removed", target.Properties["GCAL_RECURRING_EVENT_IDS"])
+	if _, ok := m.currentHeadline().Properties["GCAL_RECURRING_EVENT_IDS"]; ok {
+		t.Errorf("after undo, GCAL_RECURRING_EVENT_IDS = %q, want removed", m.currentHeadline().Properties["GCAL_RECURRING_EVENT_IDS"])
 	}
-	if _, ok := target.Properties["GCAL_RECURRING_EVENT_LINKS"]; ok {
-		t.Errorf("after undo, GCAL_RECURRING_EVENT_LINKS = %q, want removed too", target.Properties["GCAL_RECURRING_EVENT_LINKS"])
+	if _, ok := m.currentHeadline().Properties["GCAL_RECURRING_EVENT_LINKS"]; ok {
+		t.Errorf("after undo, GCAL_RECURRING_EVENT_LINKS = %q, want removed too", m.currentHeadline().Properties["GCAL_RECURRING_EVENT_LINKS"])
 	}
 
 	m = sendKey(m, "ctrl+r")
-	if got := target.Properties["GCAL_RECURRING_EVENT_IDS"]; got != "series-standup" {
+	if got := m.currentHeadline().Properties["GCAL_RECURRING_EVENT_IDS"]; got != "series-standup" {
 		t.Errorf("after redo, GCAL_RECURRING_EVENT_IDS = %q, want series-standup", got)
 	}
 	wantLink := "[[https://calendar.google.com/event?eid=standup-1][Weekly Standup]]"
-	if got := target.Properties["GCAL_RECURRING_EVENT_LINKS"]; got != wantLink {
+	if got := m.currentHeadline().Properties["GCAL_RECURRING_EVENT_LINKS"]; got != wantLink {
 		t.Errorf("after redo, GCAL_RECURRING_EVENT_LINKS = %q, want %q", got, wantLink)
 	}
 }
@@ -1067,7 +1068,7 @@ func TestGMAttachShowsMeetingColumnImmediately(t *testing.T) {
 
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
-	m, _ = sendKeyCmd(m, "enter")
+	m = pickMeeting(m)
 
 	after := []rune(stripANSI(m.renderRow(m.rows[idx])))
 	if len(after) < 3 || after[2] != '▣' {
@@ -1102,4 +1103,57 @@ func TestGMRefusesOnImmutableEntry(t *testing.T) {
 func inMeetingSlot(m Model) bool {
 	e := m.ins.meet
 	return m.mode == insertMode && e != nil && e.active && e.idx == len(e.refs)
+}
+
+// pickMeeting chooses the highlighted meeting in a "gM" session and
+// leaves insert mode, applying it.
+func pickMeeting(m Model) Model {
+	m, _ = sendKeyCmd(m, "enter")
+	return press(m, tea.KeyEsc)
+}
+
+// TestGMChoosesSeveralMeetingsInOneSession: like "gt", Enter keeps the
+// session going, and Esc applies every choice as one undo step.
+func TestGMChoosesSeveralMeetingsInOneSession(t *testing.T) {
+	m, _ := meetingsModel(t)
+	m = sendKey(m, "g")
+	m = sendKey(m, "M")
+	m = typeKeys(m, "standup")
+	m, _ = sendKeyCmd(m, "enter")
+	m = typeKeys(m, "planning")
+	m, _ = sendKeyCmd(m, "enter")
+	if lines := stripANSI(strings.Join(m.insertMeetingLines(), "\n")); strings.Count(lines, "(attached)") != 2 {
+		t.Errorf("list should mark both chosen meetings attached:\n%s", lines)
+	}
+	m = press(m, tea.KeyEsc)
+
+	if got := attachedIDsOf(m.currentHeadline()); got != "series-standup series-planning" {
+		t.Errorf("GCAL_RECURRING_EVENT_IDS = %q, want both", got)
+	}
+	if got := len(m.history.actions); got != 1 {
+		t.Errorf("undo stack = %d, want the session as one step", got)
+	}
+	m = sendKey(m, "u")
+	if _, ok := m.currentHeadline().Properties["GCAL_RECURRING_EVENT_IDS"]; ok {
+		t.Errorf("undo left meetings attached")
+	}
+}
+
+// TestGMEnterKeepsChosenMeetingHighlighted: after Enter clears the
+// filter, the meeting just toggled stays highlighted, so its
+// "(attached)" mark can be seen to change.
+func TestGMEnterKeepsChosenMeetingHighlighted(t *testing.T) {
+	m, _ := meetingsModel(t)
+	m = sendKey(m, "g")
+	m = sendKey(m, "M")
+	m = typeKeys(m, "planning")
+	m, _ = sendKeyCmd(m, "enter")
+	matches, i := m.meetingMatches()
+	if i < 0 || matches[i].ID != "series-planning" {
+		t.Errorf("highlighted = %d of %+v, want Sprint Planning", i, matches)
+	}
+}
+
+func attachedIDsOf(h *org.Headline) string {
+	return h.Properties["GCAL_RECURRING_EVENT_IDS"]
 }

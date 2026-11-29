@@ -205,9 +205,6 @@ func TestGMLeavingLineMakesOrdinaryEdit(t *testing.T) {
 	if m.mode != insertMode || m.ins.meet.active {
 		t.Fatalf("← didn't leave the meetings line for the text")
 	}
-	if m.ins.meet.oneShot {
-		t.Errorf("still a one-shot gM session after leaving the line")
-	}
 }
 
 func TestWindowPickerLines(t *testing.T) {

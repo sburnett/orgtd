@@ -75,11 +75,6 @@ type meetingsEdit struct {
 	filter     string
 	candidates []meetings.Meeting
 	hl         int
-
-	// oneShot marks a "gM" session (see startMeetingEdit): choosing a
-	// meeting ends insert mode. Leaving the line makes it an ordinary
-	// edit.
-	oneShot bool
 }
 
 // meetingProps reports whether line is one of the properties the
@@ -269,11 +264,11 @@ func (m *Model) expandMeetings() {
 // above) — adding the line if it has none — listing every distinct
 // recurring series or one-off event :sync-calendar currently has synced
 // (see meetings.Index.Candidates), the one most likely meant
-// highlighted. Choosing one with Enter attaches it, or detaches it if
-// it's already attached, straight away (see applyMeetingDirectly),
-// ending insert mode; Esc ends it with no change, and moving off the
-// line carries on as an ordinary edit. A no-op (with a status message) if the entry is locked by an
-// in-flight :format-links batch, or nothing's synced at all.
+// highlighted. As with "gt"'s tags, Enter attaches the highlighted one,
+// or detaches it if it's already attached, and stays on the slot for
+// more; Esc ends insert mode, applying the whole set as one edit. A
+// no-op (with a status message) if the entry is locked by an in-flight
+// :format-links batch, or nothing's synced at all.
 func (m *Model) startMeetingEdit() {
 	h := m.currentHeadline()
 	if h == nil || m.refuseIfImmutable(h) {
@@ -286,7 +281,6 @@ func (m *Model) startMeetingEdit() {
 	m.enterInsertMode(h, nil, caretAtTitle)
 	m.addMeetingsLine()
 	m.enterMeetings(len(m.ins.meet.refs))
-	m.ins.meet.oneShot = true
 }
 
 // enterMeetings moves the caret onto the meetings line, at refs[idx] or
@@ -308,7 +302,7 @@ func (m *Model) enterMeetings(idx int) {
 // line above it (dir < 0) or the start of the line below.
 func (m *Model) leaveMeetings(dir int) {
 	e := m.ins.meet
-	e.active, e.oneShot, e.filter = false, false, ""
+	e.active, e.filter = false, ""
 	b := &m.ins.buf
 	row := m.meetingsRow()
 	if dir < 0 {
@@ -393,7 +387,8 @@ func (m *Model) highlightedMeeting() (meetings.Meeting, bool) {
 }
 
 // toggleMeeting attaches c, or detaches it if it's already on the line,
-// and clears the filter.
+// and clears the filter, leaving c highlighted in the list — now marked
+// "(attached)", or not — ready to choose another.
 func (m *Model) toggleMeeting(c meetings.Meeting) {
 	e := m.ins.meet
 	if j := e.refIndex(c); j >= 0 {
@@ -406,20 +401,9 @@ func (m *Model) toggleMeeting(c meetings.Meeting) {
 		e.refs = append(e.refs, r)
 	}
 	e.changed = true
-	e.filter, e.hl = "", 0
+	e.filter = ""
+	e.hl = max(0, slices.IndexFunc(e.candidates, func(o meetings.Meeting) bool { return o.Key == c.Key }))
 	e.idx = len(e.refs)
-}
-
-// applyMeetingDirectly ends a "gM" session (see startMeetingEdit),
-// toggling c on the entry itself, as "r" applies its state (see
-// applyStatusDirectly) — not through the edit text — so it's one undo
-// step of its own, touching only the meeting properties.
-func (m *Model) applyMeetingDirectly(c meetings.Meeting) {
-	target := m.ins.target
-	m.mode = normalMode
-	m.ins = insertSession{}
-	m.pushUndo(m.buildMeetingAttachAction(target, c))
-	m.ensureVisible()
 }
 
 // removeMeeting detaches the meeting under the caret.
@@ -472,12 +456,7 @@ func (m *Model) insertMeetingsKey(msg tea.KeyMsg) bool {
 			e.idx = len(e.refs)
 			break
 		}
-		c, ok := m.highlightedMeeting()
-		switch {
-		case !ok:
-		case e.oneShot:
-			m.applyMeetingDirectly(c)
-		default:
+		if c, ok := m.highlightedMeeting(); ok {
 			m.toggleMeeting(c)
 		}
 	case tea.KeyUp, tea.KeyCtrlP, tea.KeyDown, tea.KeyCtrlN:

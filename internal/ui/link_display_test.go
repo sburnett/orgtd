@@ -264,7 +264,8 @@ func TestStatusBarRecurringMeetingLinkSurvivesSeriesDroppingOffCalendar(t *testi
 	// GCAL_RECURRING_EVENT_LINKS onto the entry.
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
-	m, _ = sendKeyCmd(m, "enter")
+	m = pickMeeting(m)
+	target = m.currentHeadline()
 	if target.Properties["GCAL_RECURRING_EVENT_LINKS"] == "" {
 		t.Fatalf("gM didn't record GCAL_RECURRING_EVENT_LINKS; can't test durability")
 	}

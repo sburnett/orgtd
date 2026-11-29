@@ -168,12 +168,13 @@ func (a *tagChangeAction) revert(m *Model) *org.Headline {
 func (a *tagChangeAction) file() *org.File           { return a.f }
 func (a *tagChangeAction) affected() []*org.Headline { return []*org.Headline{a.h} }
 
-// meetingAttachAction records "gM" toggling one meeting (a recurring
+// meetingAttachAction records toggling one meeting (a recurring
 // series or a one-off event — see meetings.Meeting.Kind) on or off an
 // entry's ids/links property pair together — idsProp/linksProp name
 // which pair (GCAL_RECURRING_EVENT_IDS/GCAL_RECURRING_EVENT_LINKS or
 // GCAL_EVENT_IDS/GCAL_EVENT_LINKS), fixed at construction (see
-// buildMeetingAttachAction/applyMeetingDirectly in insert_meetings.go), since
+// buildMeetingAttachAction in insert_meetings.go, used by o/O on a
+// meeting's row — see insertCalendarCapture), since
 // apply/revert alone have no other way to know which kind of meeting
 // this action was for. hadIDsProperty/hadLinksProperty distinguish
 // "restore the old value" from "the property didn't exist before this
@@ -433,8 +434,7 @@ func (a *reparentAction) affected() []*org.Headline {
 // removes the captured entry and its meeting link as one action —
 // unlike "gX"'s thenPickMeeting, which attaches interactively, well
 // after commitInsert has already returned and recorded its own step, so
-// it stays a separate undo entry (see startMeetingEdit/
-// applyMeetingDirectly). Tagging a meeting via "gt" elsewhere is
+// it stays a separate undo entry (see startMeetingEdit). Tagging a meeting via "gt" elsewhere is
 // likewise unaffected — this grouping only applies to this one
 // capture-and-attach session.
 func (m *Model) commitInsert(ctx insertContext, tentative *org.Headline, final []*org.Headline) {
