@@ -275,6 +275,20 @@ func WithClaudeIcon(icon, color string) Option {
 	}
 }
 
+// WithAgyIcon sets the character and color of the tag generated on an
+// entry with an AGY_SESSION property (default: "▲", color "#5f87ff").
+// An empty icon or color leaves that half at its default.
+func WithAgyIcon(icon, color string) Option {
+	return func(m *Model) {
+		if icon != "" {
+			m.cfg.Icons.AgyIcon = icon
+		}
+		if color != "" {
+			m.cfg.Icons.AgyColor = color
+		}
+	}
+}
+
 // WithClock replaces the real clock with now, for everything
 // time-dependent in the UI (see Model.now) — what lets a test run at a
 // fixed moment instead of building every fixture relative to the real one.

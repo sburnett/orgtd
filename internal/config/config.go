@@ -484,6 +484,12 @@ type IconsConfig struct {
 	// orange).
 	ClaudeIcon  string `toml:"claude_icon"`
 	ClaudeColor string `toml:"claude_color"`
+
+	// AgyIcon/AgyColor style the tag generated on an entry with an
+	// AGY_SESSION property (see scripts/agy_entry.py), the same way
+	// (default: "▲", a blue).
+	AgyIcon  string `toml:"agy_icon"`
+	AgyColor string `toml:"agy_color"`
 }
 
 // ColorsConfig is the "[colors]" section of the config file: the rest of

@@ -287,6 +287,8 @@ meeting_icon  = "▣"    # linked to a calendar meeting, via "gM" or a shared ta
 meeting_color = "#00afff"
 claude_icon   = "✻"    # not a gutter marker: the tag shown on an entry with a Claude session (see Passing context to a command)
 claude_color  = "#d7875f"
+agy_icon      = "▲"    # likewise, for an entry with an Antigravity CLI (agy) conversation
+agy_color     = "#5f87ff"
 
 # Customizes the rest of the built-in color scheme, beyond the gutter
 # markers above. Every key here is optional and independent, and falls
@@ -497,6 +499,25 @@ context = true
 
 See the script's own header for the details.
 
+`scripts/agy_entry.py` does the same for the [Antigravity
+CLI](https://antigravity.google) (`agy`), saving the conversation's ID
+in an `:AGY_SESSION:` property instead, shown as its own `▲` tag
+(`agy_icon`/`agy_color`) and listed under `▲` in `:tags`. agy has no
+flag for adding to its system prompt, so it needs a one-time setup: a
+global hook in `~/.gemini/config/hooks.json` that hands the entry's
+context to the conversation. The hook does nothing in an agy session
+the script didn't start. The script prints the exact snippet to add if
+it can't find the hook, and its header covers the details and the
+differences from the Claude Code script. It runs `agy` from your `PATH`;
+add `--agy-bin <path>` to the command to run another binary:
+
+```toml
+[[commands]]
+name    = "agy"
+command = "~/git/orgtd/scripts/agy_entry.py"
+context = true
+```
+
 The built-in color scheme (`[colors]` and `[icons]` above) matches the
 dark variant of the [wildcharm](https://github.com/vim/colorschemes/blob/master/colors/wildcharm.vim)
 vim colorscheme — it's fixed rather than adapting to the terminal's own
@@ -628,7 +649,8 @@ logging is on.
   calendar event's own attendee/`recurring` tags, and a meeting-tags.org
   record's own tag, aren't outline entries to catalog here), grouped
   under one flush-left header row per tag, tags listed alphabetically —
-  `✻` last, listing every entry with a Claude session (see Passing
+  the generated session tags, `▲` and `✻`, last (with the default
+  icons), listing every entry with an agy or Claude session (see Passing
   context to a command, above).
   Within each tag, entries are ordered by `CREATED` (oldest first) rather
   than by file/tree position — the same ordering `:calendar` uses for the

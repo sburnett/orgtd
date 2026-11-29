@@ -41,3 +41,4 @@ go.work.sum
 /ios/build/
 xcuserdata/
 /ios/Config/Signing.local.xcconfig
+__pycache__/

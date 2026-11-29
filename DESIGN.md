@@ -261,7 +261,7 @@ including its known weak points, so changes can be made deliberately.
 | `style.go` | Color/icon resolution, text-width and highlight helpers |
 | `render_rows.go` | Per-row rendering (gutter, outline/agenda/calendar/tags row flavors) |
 | `row_layout.go` | Fitting an entry row to the width: sharing it between the title and metadata (tags, planning dates, place) in `allocateRow`, compact dates, and wrapping a long entry onto continuation rows |
-| `claude_tag.go` | The generated Claude tag shown on an entry with a `CLAUDE_SESSION` property (`displayTags`), drawn in its own color (`renderTagText`) |
+| `session_tag.go` | The generated session tags shown on an entry with a `CLAUDE_SESSION` or `AGY_SESSION` property (`displayTags`), each drawn in its own color (`renderTagText`) |
 | `hyperlink.go` | OSC 8 hyperlinks on http(s)/mailto org links, marked with a per-process nonce so `sanitizeTerminal` keeps only orgtd's own |
 | `termsafe.go` | `sanitizeTerminal`, applied to `View`'s whole output: drops every escape sequence and control character from untrusted org text except SGR styling and orgtd's own hyperlinks |
 | `windows.go` | `:split`/`:vsplit` windows: per-window state, the layout tree, `ctrl-w` commands, keeping inactive windows current, and drawing split screens |

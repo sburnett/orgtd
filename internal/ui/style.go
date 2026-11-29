@@ -411,11 +411,14 @@ const maxTagsSuffixWidth = 40
 // dirty's blue matches its "Changed" highlight, mark/review share its
 // magenta Identifier/Question color, lock takes its orange Type/Warning
 // color, and meeting takes its blue Statement/Directory color. The
-// Claude tag (see displayTags) is the exception: "✻" in Claude's own
-// orange, as Claude Code draws it.
+// session tags (see displayTags) are the exception: the Claude tag is "✻"
+// in Claude's own orange, as Claude Code draws it, and the agy tag a
+// blue "▲", after Antigravity's arch logo.
 const (
 	defaultClaudeIcon   = "✻"
 	defaultClaudeColor  = "#d7875f"
+	defaultAgyIcon      = "▲"
+	defaultAgyColor     = "#5f87ff"
 	defaultDirtyIcon    = "+"
 	defaultDirtyColor   = "#0087d7"
 	defaultMarkColor    = "#ff87ff"

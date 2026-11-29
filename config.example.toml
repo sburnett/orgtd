@@ -171,6 +171,8 @@
 # meeting_color = "39"
 # claude_icon   = "✻"    # not a gutter marker: the tag on an entry with a CLAUDE_SESSION property
 # claude_color  = "173"
+# agy_icon      = "▲"    # likewise, for an entry with an AGY_SESSION property
+# agy_color     = "69"
 
 # The TODO keywords, one [[keywords]] table each, in the order the status
 # picker (r/R) lists them. Leave all of them commented out to get the
@@ -233,4 +235,8 @@
 # [[commands]]
 # name = "claude"   # a Claude Code session seeded with the current entry
 # command = "~/git/orgtd/scripts/claude_entry.py"
+# context = true
+# [[commands]]
+# name = "agy"   # the same for the Antigravity CLI; needs a one-time hook, see the script's header
+# command = "~/git/orgtd/scripts/agy_entry.py"   # add --agy-bin <path> for an agy not on your PATH
 # context = true
