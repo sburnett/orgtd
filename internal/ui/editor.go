@@ -521,9 +521,9 @@ func (m *Model) applyEditedEntry(text string, target *org.Headline, insert *inse
 		if insert.thenPickMeeting {
 			// commitInsert (and the switch above, if it ran) already
 			// focused file.Headlines[0], so the picker (see
-			// startMeetingPicker) targets the just-captured entry — see
+			// startMeetingEdit) targets the just-captured entry — see
 			// startCaptureAndPickMeeting ("gX").
-			m.startMeetingPicker()
+			m.startMeetingEdit()
 		}
 		// insertCalendarCapture's attachMeeting, if set, was already
 		// folded into commitInsert's own undo step above — nothing left

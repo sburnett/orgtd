@@ -22,7 +22,6 @@ const (
 	searchMode
 	confirmMode
 	visualMode
-	meetingPickerMode
 	tagMode
 	closingNoteMode
 	insertMode
@@ -119,13 +118,6 @@ func init() {
 				return m.appendInfoSectionRendered(nil, "Status:", m.statusSelectorLines())
 			},
 		},
-		meetingPickerMode: {
-			update: Model.updateMeetingPickerMode,
-			prompt: func(m *Model) string { return m.renderMeetingPicker() },
-			infoAbove: func(m *Model) []string {
-				return m.appendInfoSectionRendered(nil, "Attach meeting:", m.meetingPickerLines())
-			},
-		},
 		tagMode: {
 			update: Model.updateTagMode,
 			prompt: func(m *Model) string {
@@ -161,6 +153,9 @@ func init() {
 			// tags the one being typed could be, in the tag area (see
 			// insert_tags.go).
 			infoAbove: func(m *Model) []string {
+				if m.ins.meet != nil && m.ins.meet.active {
+					return m.appendInfoSectionRendered(nil, "Meetings:", m.insertMeetingLines())
+				}
 				if m.ins.inTags {
 					return m.appendInfoSection(nil, "Tags:", m.insertTagMatches())
 				}
@@ -178,6 +173,10 @@ func init() {
 					hint = "(closing note: Enter or Esc when done, empty for none)"
 				} else if m.ins.onKeyword {
 					hint = "(keyword: type a shortcut, Backspace/Delete for none, → for the title; Esc: done)"
+				} else if e := m.ins.meet; e != nil && e.active && e.idx == len(e.refs) {
+					hint = "(meetings: type to filter, ↑/↓ to choose, Enter attaches or detaches; Esc: done)"
+				} else if e != nil && e.active {
+					hint = "(meeting: Backspace/Delete detaches it, ←/→ for the others; Esc: done)"
 				} else if m.ins.inTags {
 					hint = "(tags: type to edit this one, Enter for a new one, Tab completes; Esc: done)"
 				} else if _, ok := m.onTimestamp(); ok {

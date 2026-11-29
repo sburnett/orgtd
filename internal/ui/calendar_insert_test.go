@@ -13,7 +13,7 @@ import (
 // calendarView) editor session finishing with body, preserving
 // attachMeeting the way insertCalendarCapture itself records it — mirrors
 // commitCapture (capture_test.go), which never sets attachMeeting, and
-// commitCaptureAndPickMeeting (meeting_picker_test.go), whose
+// commitCaptureAndPickMeeting (meeting_attach_test.go), whose
 // thenPickMeeting is the interactive-picker equivalent of this. Locates
 // the tentative headline via the inbox file directly, same reasoning as
 // commitCapture: calendarView's own rows never include it.

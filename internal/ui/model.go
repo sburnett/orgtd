@@ -15,7 +15,6 @@ import (
 	"github.com/sburnett/orgtd/internal/config"
 	"github.com/sburnett/orgtd/internal/execlog"
 	"github.com/sburnett/orgtd/internal/extprog"
-	"github.com/sburnett/orgtd/internal/meetings"
 	"github.com/sburnett/orgtd/internal/org"
 	"github.com/sburnett/orgtd/internal/workspace"
 )
@@ -154,24 +153,6 @@ type Model struct {
 	closingNoteInput   string // typed so far, in closingNoteMode
 	closingNoteKeyword string // the state chosen in the picker, applied once closingNoteMode resolves
 	closingNoteLabel   string // that state's label, for the bulk status message
-
-	// meetingPickerTarget is the entry "gM" was invoked on, whose
-	// GCAL_RECURRING_EVENT_IDS or GCAL_EVENT_IDS (matching whichever the
-	// highlighted candidate is — see meetings.Meeting.Kind) is
-	// attached/detached from on Enter (see applySelectedMeeting).
-	// meetingPickerCandidates is computed once, when the picker opens
-	// (startMeetingPicker) — every distinct recurring series or one-off
-	// event :sync-calendar currently has synced at least one instance of — and
-	// only filtered (never recomputed) for the rest of the session, so
-	// the list doesn't shift under the user mid-selection. meetingPickerFilter is
-	// typed so far (a plain substring match against each candidate's
-	// title, unlike selectFilter's prefix/shortcut matching — titles are
-	// arbitrary text, not a small fixed set of keywords); meetingPickerIndex
-	// is the highlighted index within the filtered candidates.
-	meetingPickerTarget     *org.Headline
-	meetingPickerCandidates []meetings.Meeting
-	meetingPickerFilter     string
-	meetingPickerIndex      int
 
 	// tagTarget is the entry "gt" was invoked on, whose Tags is toggled
 	// (added if absent, removed if already present — see applyTagInput)

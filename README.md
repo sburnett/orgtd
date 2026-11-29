@@ -310,7 +310,7 @@ error_color             = "#d7005f"  # an error message on the command line
 body_color              = "#a8a8a8"  # an entry's free-text body lines
 caret_fg                = "#000000"  # the command line's text-cursor caret
 caret_bg                = "#ffffff"
-highlight_bg            = "#585858"  # the highlighted candidate in an overlay list (the "R"/status picker, "gM"'s meeting picker)
+highlight_bg            = "#585858"  # the highlighted candidate in an overlay list (the "R"/status picker, insert mode's "Meetings:" list)
 panel_bg                = "#303030"  # the info buffer (review/marks/register, links, meeting detail, completions, pickers)
 panel_fg                = "#d0d0d0"  # the plain item text in the info buffer's links, meeting and completion lists
 status_bar_fg           = "#000000"  # the one-line status bar at the bottom of the screen
@@ -767,12 +767,13 @@ from shifting position any more than it has to:
 - **Status** — while the `r`/`R` status picker (see Keybindings, below)
   is open, every selectable state, one per line, with its bracketed
   shortcut and the currently highlighted one in reverse video.
-- **Attach meeting** — while the `gM` picker (see Keybindings, below) is
-  open, every meeting matching what's been typed so far, in chronological
-  order, one per line — resolved date/time first (so times line up in a
-  column and are easy to compare down the list), then title, then
-  `(attached)` for one already attached to the target entry — with the
-  currently highlighted one in reverse video.
+- **Meetings** — while the caret is on the slot at the end of an
+  entry's meetings line in insert mode (see Meetings, under Insert mode,
+  below — `gM` puts it there), every meeting matching what's been typed
+  in the slot, in chronological order, one per line — resolved
+  date/time first (so times line up in a column and are easy to compare
+  down the list), then title, then `(attached)` for one already on the
+  line — with the currently highlighted one in reverse video.
 - **Links** — every org-mode link literally in the current entry's
   title or body.
 
@@ -957,8 +958,8 @@ parent before the file name.
 | `<N>r` / `<N>R` | Open a picker of the same states — type to filter, or use a shortcut; `↑`/`↓`/`j`/`k` and `Enter` choose too, `Esc` cancels — and apply the chosen state to the current entry and the next N-1 (each independently, nesting included), as one undo step (e.g. `2R` sets the current and next entry). A closing note is asked for once, and goes on every entry this closes: while it's typed, it shows under each of them, a caret in every copy; `Enter` or `Esc` applies it, as for one entry |
 | `gd` | Set the current entry's deadline, in insert mode (see Timestamps, under Insert mode, below): the caret lands on its `DEADLINE` date, ready for `Enter` to change it. With no deadline yet, `DEADLINE: ` is added to the planning line (just below the title, after any `SCHEDULED`, before any `CLOSED`; the line is created if need be) with an empty date field already open after it — an exact date, `3d`/`2w`/`1m`/`1y` shorthand, or a fuzzy phrase like "next tuesday", previewed as you type. Leaving it empty takes the label back out. As soon as the date's done with — set, or left as it was — insert mode ends too, with the change applied, back in normal mode |
 | `gC` | Capture: append a new entry to the end of the inbox file and start typing it in insert mode, as `o` does, regardless of the current cursor position or view (same as `:capture`). From a view that doesn't list it (the agenda, say), it first switches to outline view, on the new entry at the end of the inbox, so it's typed in place there like any other; once you leave insert mode the cursor stays on it, ready for further edits right away (`ctrl-o` jumps back to where you were). Cancelling — leaving insert mode with no title typed — returns to the view you started from. Deliberately doesn't guess at a calendar meeting to attach, even one in progress at the moment of capture — see `gM` below, the interactive way to do that |
-| `gM` | Open a picker (type to filter by title or attendee tag — e.g. "alice" matches a meeting tagged `@alice`, same tags `:sync-calendar` stamps on for Tag-based meeting links, below — ↑/↓ to browse, Enter to pick, Esc to cancel) over every distinct meeting `:sync-calendar` currently has synced at least one instance of — a recurring series (deduped by series) or a one-off event alike — and toggle it on or off the current entry's `GCAL_RECURRING_EVENT_IDS`/`GCAL_RECURRING_EVENT_LINKS` (recurring) or `GCAL_EVENT_IDS`/`GCAL_EVENT_LINKS` (one-off) properties (the `..._LINKS` one is a title/link snapshot, used by the info buffer's "Meeting" section — see above — to keep showing the meeting's name and link even after it drops off the calendar entirely; see the agenda's Meetings section, also above, for what the IDs are for). Picking a meeting already attached detaches it instead of adding a duplicate. A no-op (with a status message) if `:sync-calendar` hasn't synced anything at all — there's nothing to offer. A linked entry (attached via `gM`, or tag-matched — see Tag-based meeting links, above) shows a `▣` in its own gutter column (alongside any mark, lock, or dirty marker), so whether it's linked to a meeting is visible at a glance, in every view, without opening it |
-| `gX` | `gC` immediately followed by `gM`: capture as usual, and once you leave insert mode, the meeting picker opens automatically on the just-captured entry — for capturing something during a meeting and attaching that meeting in one motion. Cancelling the capture (no title typed) never opens the picker; if nothing's synced yet, the capture still commits, just without the picker (same no-op message as a bare `gM`) |
+| `gM` | Attach a meeting, in insert mode (see Meetings, under Insert mode, below): the caret lands on the empty slot at the end of the entry's meetings line — added for the occasion if it has none — with a `Meetings:` list below (type to filter by title or attendee tag — e.g. "alice" matches a meeting tagged `@alice`, same tags `:sync-calendar` stamps on for Tag-based meeting links, below — ↑/↓ to browse, Enter to pick, Esc to cancel) of every distinct meeting `:sync-calendar` currently has synced at least one instance of — a recurring series (deduped by series) or a one-off event alike — and toggle it on or off the current entry's `GCAL_RECURRING_EVENT_IDS`/`GCAL_RECURRING_EVENT_LINKS` (recurring) or `GCAL_EVENT_IDS`/`GCAL_EVENT_LINKS` (one-off) properties (the `..._LINKS` one is a title/link snapshot, used by the info buffer's "Meeting" section — see above — to keep showing the meeting's name and link even after it drops off the calendar entirely; see the agenda's Meetings section, also above, for what the IDs are for). Picking a meeting already attached detaches it instead of adding a duplicate. Either way it's applied straight away, back in normal mode, as its own undo step, as `r` applies a state; moving off the meetings line into the entry's text (`←`, …) makes it an ordinary edit instead. A no-op (with a status message) if `:sync-calendar` hasn't synced anything at all — there's nothing to offer. A linked entry (attached via `gM`, or tag-matched — see Tag-based meeting links, above) shows a `▣` in its own gutter column (alongside any mark, lock, or dirty marker), so whether it's linked to a meeting is visible at a glance, in every view, without opening it |
+| `gX` | `gC` immediately followed by `gM`: capture as usual, and once you leave insert mode, you're straight back in it on the just-captured entry's meetings line, as `gM` leaves you — for capturing something during a meeting and attaching that meeting in one motion. Cancelling the capture (no title typed) never gets that far; if nothing's synced yet, the capture still commits, just without the meeting step (same no-op message as a bare `gM`) |
 | `gt` | Edit the current entry's tags, in insert mode (see Tags, under Insert mode, below), with the caret on a new, empty tag after the existing ones — type it, `Tab` to complete it against every tag used anywhere in the workspace, `Enter` for another, `Esc` when done. A tag matching one on a synced calendar event automatically links the two — see Tag-based meeting links, above. On a synced calendar event's own row (in `:calendar`, or nested in `:meeting-tags`), `gt` instead prompts for one tag and toggles it in `meeting_tags_file`, so it survives `:sync-calendar` (see Tag-based meeting links, above) — typing one already recorded removes it, `Tab` completes, and Enter with nothing typed, or `Esc`, cancels; `"recurring"` is refused there as a reserved name |
 | `u` / `ctrl-r` | Undo / redo (single global stack for the session) |
 
@@ -1054,6 +1055,35 @@ When the caret leaves the tags (or insert mode ends), they're written
 back: empty ones dropped, and any that repeat an earlier one. Elsewhere
 on the first line, the caret stops at the end of the title, and
 `Delete` or `ctrl-k` there leave the tags alone.
+
+#### Meetings
+
+An entry's attached meetings (see `gM`, under Keybindings, above) show
+as one line of its property drawer, in place of the
+`GCAL_RECURRING_EVENT_IDS`/`_LINKS` and `GCAL_EVENT_IDS`/`_LINKS`
+properties that record them: `:MEETINGS: [Weekly Standup] [1:1 Alice]`,
+each meeting one character, named by its recorded title. `↑`/`↓` onto
+the line put the caret on its first or last meeting (a line with none
+is stepped over); `gM` puts it on the empty slot after them, `[▌]`,
+listing every synced meeting below (`Meetings:`, see The info buffer,
+above).
+
+| Key, on the meetings line | Action |
+|---|---|
+| Letters, `Space`, … | Type into the slot, filtering the list by title or attendee tag |
+| `↑`/`↓` | On the slot, the meeting above / below in the list; on a meeting, the line above / below |
+| `Enter` | On the slot, attach the highlighted meeting — or detach it, if it's already on the line — and clear the filter; on a meeting, on to the slot |
+| `Backspace` | On the slot, delete the filter's last character, or, with none, on to the meeting before; on a meeting, detach it |
+| `Delete`/`ctrl-d` | Detach the meeting under the caret |
+| `ctrl-w`/`ctrl-u` | Clear the filter |
+| `←`/`→` | The meeting before / after; `←` from the first leaves the line, to the end of the one above, and `→` from the slot to the start of the one below |
+| `Home`, `End` | The first meeting, the slot |
+
+The line is one unit: editing on the lines beside it can't join into it
+or break it up. When insert mode ends (or `ctrl-g` hands the text to
+`$EDITOR`, which shows the properties themselves), it's written back as
+the properties — unchanged if no meeting was attached or detached, and
+gone altogether if none are left.
 
 Long lines wrap at the window's edge. Bare URLs are formatted into org
 links when you leave insert mode, the same as after `$EDITOR` (see
@@ -1331,7 +1361,7 @@ timestamp, location, description, and a link back to the event, e.g.:
 The timestamp is deliberately *not* `SCHEDULED`/`DEADLINE` — events
 aren't tasks, so they don't show up in orgtd's agenda view, only in the
 plain outline. `GCAL_START`/`GCAL_END` are a machine-readable copy of the
-same start/end, used by the agenda's Meetings section and `gM`'s picker
+same start/end, used by the agenda's Meetings section and `gM`'s list
 (see above) to find and order current/upcoming meetings, and by the
 info buffer's "Meeting" section (see above) to show a linked meeting's
 start time; `GCAL_HTML_LINK` is a machine-readable copy of the link at

@@ -130,7 +130,7 @@ func (m *Model) resolveMeetingEntries(h *org.Headline, kind meetings.Kind) []cal
 
 // formatCalendarEventEntry formats one calendarEventEntry for the info
 // buffer's "Meeting:" section: "<title>  <time>  <url>", using the
-// meeting picker's own time format (renderMeetingPicker, below) for
+// "Meetings:" list's own time format (insertMeetingLines) for
 // consistency, or just "<title>  <url>" when hasWhen is false.
 func formatCalendarEventEntry(e calendarEventEntry) string {
 	if e.hasWhen {

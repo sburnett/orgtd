@@ -195,13 +195,11 @@ func (m *Model) infoBufferHeight() int {
 //     currently highlighted one in reverse video — the structured
 //     counterpart of the old single-line renderStatusSelector.
 //
-//   - "Attach meeting:" — while the "gM" picker (meetingPickerMode) is
-//     open, every meeting candidate matching the typed filter (see
-//     meetings.Filter), one per line — title, resolved date,
-//     and whether it's already attached to the target entry — the
-//     currently highlighted one in reverse video (meetingPickerLines).
-//     The structured counterpart of the old single-candidate
-//     renderMeetingPicker, which only showed the highlighted one.
+//   - "Meetings:" — in insert mode, with the caret on the meetings
+//     line's slot (see insert_meetings.go), every synced meeting
+//     matching the typed filter (see meetings.Filter), one per line —
+//     resolved date, title, and whether it's already on the line — the
+//     highlighted one in reverse video (insertMeetingLines).
 //
 //   - "Links:" — every org-mode link literally in the current entry's
 //     title or body (linksInEntry). Shown in every mode, not just when it

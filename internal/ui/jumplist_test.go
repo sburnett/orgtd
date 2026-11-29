@@ -347,7 +347,7 @@ func TestPlainIStillEditsAndDoesNotJump(t *testing.T) {
 	if m.mode != insertMode {
 		t.Errorf("plain i should still start an edit (insert mode), got mode %d", m.mode)
 	}
-	if m.mode == meetingPickerMode {
+	if inMeetingSlot(m) {
 		t.Errorf("plain i should never be treated as the gi jump-forward chord")
 	}
 }

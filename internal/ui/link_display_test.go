@@ -202,7 +202,7 @@ func TestStatusBarOmitsCalendarEventLinkWhenNoLinkEverRecorded(t *testing.T) {
 // resolveMeetingLinks' durable path directly, by setting GCAL_EVENT_LINKS
 // by hand rather than through "gM" (which now writes it too, for a
 // one-off event — see TestGMAttachOneOffEventUsesEventProperties in
-// meeting_picker_test.go): a hand-set property (or one from an older
+// meeting_attach_test.go): a hand-set property (or one from an older
 // orgtd version, before gC's now-removed auto-attach behavior was
 // replaced by "gM" — see TestCaptureDoesNotAttachCalendarMeetingInfo in
 // capture_test.go) should resolve the same durable way regardless of

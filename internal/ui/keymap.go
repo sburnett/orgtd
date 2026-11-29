@@ -182,7 +182,7 @@ func buildNormalKeys() *keymap {
 	km.bind(func(m *Model) tea.Cmd { return m.insertHeadline(true) }, "O")
 	km.bind(func(m *Model) tea.Cmd { return m.startCapture() }, "g C")
 	km.bind(func(m *Model) tea.Cmd { return m.startCaptureAndPickMeeting() }, "g X")
-	km.bind(do((*Model).startMeetingPicker), "g M")
+	km.bind(do((*Model).startMeetingEdit), "g M")
 	km.bind(do((*Model).startTagPrompt), "g t")
 	km.bind(do(func(m *Model) {
 		m.pendingCount = 0

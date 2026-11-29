@@ -58,16 +58,16 @@ const (
 	defaultCaretBg = "#ffffff"
 
 	// defaultHighlightBg tints the selected line within an overlay
-	// list — the "R"/status picker and "gM" meeting picker's highlighted
-	// candidate (see statusSelectorLines/meetingPickerLines) — wildcharm's
+	// list — the "R"/status picker and insert mode's "Meetings:" list's highlighted
+	// candidate (see statusSelectorLines/insertMeetingLines) — wildcharm's
 	// PmenuSel: like real Vim's own popup-menu selection, it changes only
 	// the background, leaving the row's own text color alone, rather than
 	// inverting video the way a plain terminal cursor block does.
 	defaultHighlightBg = "#585858"
 
 	// defaultPanelBg tints the info buffer (review/marks/register,
-	// links, meeting detail, tag/command-completion matches, the status
-	// and "gM" meeting pickers) — wildcharm's Pmenu: its popup-menu
+	// links, meeting detail, tag/command-completion matches, the status picker
+	// and insert mode's "Meetings:" list) — wildcharm's Pmenu: its popup-menu
 	// panel color.
 	defaultPanelBg = "#303030"
 
@@ -222,15 +222,15 @@ func (m Model) caretStyle() lipgloss.Style {
 }
 
 // cursorStyle highlights the selected line within an overlay list — the
-// "R"/status picker and "gM" meeting picker's highlighted candidate (see
-// statusSelectorLines/meetingPickerLines).
+// "R"/status picker and insert mode's "Meetings:" list's highlighted candidate (see
+// statusSelectorLines/insertMeetingLines).
 func (m Model) cursorStyle() lipgloss.Style {
 	return lipgloss.NewStyle().Background(lipgloss.Color(orDefault(m.cfg.Colors.HighlightBg, defaultHighlightBg)))
 }
 
 // overlayBg is the background tint for the info buffer (review/marks/
 // register, links, meeting detail, tag/command-completion matches, the
-// status and "gM" meeting pickers).
+// status and insert mode's "Meetings:" list).
 func (m Model) overlayBg() lipgloss.TerminalColor {
 	return lipgloss.Color(orDefault(m.cfg.Colors.PanelBg, defaultPanelBg))
 }

@@ -9,7 +9,7 @@ import (
 // changes (see invalidateMeetingIndex). Everything that asks "which
 // meetings exist" or "what's linked to this meeting" — the gutter's ▣
 // marker on every visible row, the agenda's Meetings section, :calendar's
-// nested items, the info buffer, the "gM" picker — goes through one shared
+// nested items, the info buffer, "gM"'s list — goes through one shared
 // index instead of re-walking every file per question, which previously
 // made each redraw cost rows × meetings × workspace size.
 //

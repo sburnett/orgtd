@@ -3,6 +3,7 @@ package ui
 import (
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -58,6 +59,10 @@ type insertSession struct {
 	inTags bool
 	tags   []string
 	tagIdx int
+
+	// meet is the meetings line standing in for the entry's meeting
+	// properties, if it has any (see insert_meetings.go).
+	meet *meetingsEdit
 }
 
 // caretStart is where insert mode puts the caret on entering it.
@@ -88,6 +93,7 @@ func (m *Model) enterInsertMode(h *org.Headline, insert *insertContext, caret ca
 		buf.col, _ = splitTitleTags(buf.lines[0]) // the title's end, before any tags
 	}
 	m.ins = insertSession{target: h, insert: insert, buf: buf, keywords: m.view != referenceView}
+	m.collapseMeetings()
 	if caret == caretAtLineStart && m.ins.keywords {
 		m.enterKeywordSlot()
 	}
@@ -123,6 +129,7 @@ func (m *Model) titleStartCol(h *org.Headline, line string) int {
 // left with no title is dropped again.
 func (m Model) finishInsert() (tea.Model, tea.Cmd) {
 	m.leaveTags()
+	m.expandMeetings()
 	m.dropDatelessPlanningLabels()
 	s := m.ins
 	m.mode = normalMode
@@ -183,12 +190,15 @@ func (m Model) updateInsertMode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.finishInsert()
 	case tea.KeyCtrlG:
 		m.leaveTags()
+		m.expandMeetings()
 		return m, m.editInsertInEditor()
 	}
-	if m.insertTagsKey(msg) || m.insertKeywordKey(msg) || m.insertTimestampKey(msg) {
+	if m.insertMeetingsKey(msg) || m.insertTagsKey(msg) || m.insertKeywordKey(msg) || m.insertTimestampKey(msg) {
 		return m, nil
 	}
 	fromRow, fromCol := m.ins.buf.row, m.ins.buf.col
+	before := m.ins.buf
+	before.lines = slices.Clone(before.lines)
 	b := m.ins.buf
 	switch msg.Type {
 	case tea.KeyEnter, tea.KeyCtrlJ:
@@ -246,9 +256,16 @@ func (m Model) updateInsertMode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		b.lineEnd()
 	}
 	m.ins.buf = b
+	if !m.meetingsIntact() {
+		// The meetings line is one unit, edited only from on it: an
+		// edit reaching into it from a line beside it does nothing.
+		m.ins.buf = before
+		return m, nil
+	}
 	m.snapOutOfKeyword()
 	m.snapOutOfTags()
 	m.snapOutOfTimestamp(fromRow, fromCol)
+	m.snapIntoMeetings(fromRow)
 	return m, nil
 }
 
@@ -257,7 +274,7 @@ func (m Model) updateInsertMode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // that are ordinary text.
 func typedText(runes []rune) string {
 	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' {
+		if unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' || r == '\uE000' {
 			return -1
 		}
 		return r
@@ -389,6 +406,9 @@ func (m Model) insertEditorLines(lead, blank string, bg lipgloss.TerminalColor) 
 		}
 		if i == 0 && m.ins.inTags {
 			rs, c0, c1 = m.tagsDisplay()
+		}
+		if line == meetingsLine && m.ins.meet != nil {
+			rs, c0, c1 = m.meetingsDisplay()
 		}
 		p0, p1, previewStyle := -1, -1, lipgloss.NewStyle()
 		if d := m.ins.date; d != nil && i == d.row {

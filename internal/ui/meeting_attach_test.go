@@ -44,8 +44,8 @@ func TestGXOpensMeetingPickerAfterCaptureCommits(t *testing.T) {
 
 	m = commitCaptureAndPickMeeting(t, m, "Discuss rollout plan\n")
 
-	if m.mode != meetingPickerMode {
-		t.Fatalf("mode = %v, want meetingPickerMode after capture commits", m.mode)
+	if !inMeetingSlot(m) {
+		t.Fatalf("mode = %v, want insert mode on the meeting slot after capture commits", m.mode)
 	}
 	target := m.currentHeadline()
 	if target == nil || target.Title != "Discuss rollout plan" {
@@ -67,7 +67,7 @@ func TestGXWithNoRecurringMeetingsStillCapturesButSkipsPicker(t *testing.T) {
 	m = sendKey(m, "X")
 	m = commitCaptureAndPickMeeting(t, m, "Discuss rollout plan\n")
 
-	if m.mode == meetingPickerMode {
+	if inMeetingSlot(m) {
 		t.Fatalf("meeting picker opened with nothing to offer")
 	}
 	if m.currentHeadline() == nil || m.currentHeadline().Title != "Discuss rollout plan" {
@@ -94,7 +94,7 @@ func TestGXCancelledCaptureNeverOpensPicker(t *testing.T) {
 	m = sendKey(m, "X")
 	m = commitCaptureAndPickMeeting(t, m, "") // empty body: rollback, not commit
 
-	if m.mode == meetingPickerMode {
+	if inMeetingSlot(m) {
 		t.Fatalf("meeting picker opened even though the capture itself was cancelled")
 	}
 }
@@ -105,7 +105,7 @@ func TestGXIsTwoKeyChordNotSingleG(t *testing.T) {
 	m.cursor = findRow(t, m, "Call the vet about Fido's checkup")
 
 	m = sendKey(m, "g")
-	if m.mode == meetingPickerMode {
+	if inMeetingSlot(m) {
 		t.Fatalf("single g opened anything")
 	}
 	if m.chord != "g" {
@@ -135,7 +135,7 @@ func TestGMIsTwoKeyChordNotSingleG(t *testing.T) {
 	m.cursor = findRow(t, m, "Call the vet about Fido's checkup")
 
 	m = sendKey(m, "g")
-	if m.mode == meetingPickerMode {
+	if inMeetingSlot(m) {
 		t.Fatalf("single g opened the meeting picker")
 	}
 	if m.chord != "g" {
@@ -160,19 +160,19 @@ func TestGMOpensPickerWithDedupedRecurringSeries(t *testing.T) {
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
 
-	if m.mode != meetingPickerMode {
-		t.Fatalf("mode = %v, want meetingPickerMode", m.mode)
+	if !inMeetingSlot(m) {
+		t.Fatalf("mode = %v, want insert mode on the meeting slot", m.mode)
 	}
-	if len(m.meetingPickerCandidates) != 2 {
-		t.Fatalf("candidates = %d, want 2 (deduped by series)", len(m.meetingPickerCandidates))
+	if len(m.ins.meet.candidates) != 2 {
+		t.Fatalf("candidates = %d, want 2 (deduped by series)", len(m.ins.meet.candidates))
 	}
 	// Chronological: Standup's soonest instance (in 1h) sorts before
 	// Planning's (in 2h).
-	if m.meetingPickerCandidates[0].ID != "series-standup" {
-		t.Errorf("candidates[0] = %+v, want series-standup first (sooner)", m.meetingPickerCandidates[0])
+	if m.ins.meet.candidates[0].ID != "series-standup" {
+		t.Errorf("candidates[0] = %+v, want series-standup first (sooner)", m.ins.meet.candidates[0])
 	}
-	if m.meetingPickerCandidates[1].ID != "series-planning" {
-		t.Errorf("candidates[1] = %+v, want series-planning second", m.meetingPickerCandidates[1])
+	if m.ins.meet.candidates[1].ID != "series-planning" {
+		t.Errorf("candidates[1] = %+v, want series-planning second", m.ins.meet.candidates[1])
 	}
 }
 
@@ -207,10 +207,10 @@ func TestGMDefaultPrefersInProgressInstanceOverAFutureInstanceOfSameSeries(t *te
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
 
-	if len(m.meetingPickerCandidates) != 2 {
-		t.Fatalf("candidates = %d, want 2 (deduped by series)", len(m.meetingPickerCandidates))
+	if len(m.ins.meet.candidates) != 2 {
+		t.Fatalf("candidates = %d, want 2 (deduped by series)", len(m.ins.meet.candidates))
 	}
-	highlighted := m.meetingPickerCandidates[m.meetingPickerIndex]
+	highlighted := m.ins.meet.candidates[m.ins.meet.hl]
 	if highlighted.ID != "series-standup" {
 		t.Fatalf("default highlight = %q, want series-standup (its today instance is in progress)", highlighted.ID)
 	}
@@ -227,10 +227,10 @@ func TestGMDefaultPrefersInProgressInstanceOverAFutureInstanceOfSameSeries(t *te
 // end) is highlighted first — not just whichever started or was synced
 // first — so a quick standup you're nominally "in" right now doesn't
 // get buried under an hours-long meeting that's also technically
-// ongoing. The candidate list itself (m.meetingPickerCandidates) stays
+// ongoing. The candidate list itself (m.ins.meet.candidates) stays
 // chronological regardless — see TestGMOpensPickerWithDedupedRecurringSeries
 // and meetings.Index.Candidates — it's only the default highlight
-// (m.meetingPickerIndex) that follows this policy.
+// (m.ins.meet.hl) that follows this policy.
 func TestGMDefaultsToShortestInProgressMeeting(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
@@ -251,21 +251,21 @@ func TestGMDefaultsToShortestInProgressMeeting(t *testing.T) {
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
 
-	if len(m.meetingPickerCandidates) != 3 {
-		t.Fatalf("candidates = %d, want 3", len(m.meetingPickerCandidates))
+	if len(m.ins.meet.candidates) != 3 {
+		t.Fatalf("candidates = %d, want 3", len(m.ins.meet.candidates))
 	}
 	// Chronological: offsite started earliest (2h ago), then standup
 	// (10m ago), then planning (starts in 20m).
-	if got := m.meetingPickerCandidates[0].ID; got != "series-offsite" {
+	if got := m.ins.meet.candidates[0].ID; got != "series-offsite" {
 		t.Errorf("candidates[0] = %q, want series-offsite (starts earliest)", got)
 	}
-	if got := m.meetingPickerCandidates[1].ID; got != "series-standup" {
+	if got := m.ins.meet.candidates[1].ID; got != "series-standup" {
 		t.Errorf("candidates[1] = %q, want series-standup", got)
 	}
-	if got := m.meetingPickerCandidates[2].ID; got != "series-planning" {
+	if got := m.ins.meet.candidates[2].ID; got != "series-planning" {
 		t.Errorf("candidates[2] = %q, want series-planning last (starts latest)", got)
 	}
-	if got := m.meetingPickerCandidates[m.meetingPickerIndex].ID; got != "series-standup" {
+	if got := m.ins.meet.candidates[m.ins.meet.hl].ID; got != "series-standup" {
 		t.Errorf("default highlight = %q, want series-standup (shortest in-progress meeting)", got)
 	}
 }
@@ -290,7 +290,7 @@ func TestGMDefaultsToNextStartTimeWhenNothingInProgress(t *testing.T) {
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
 
-	if got := m.meetingPickerCandidates[m.meetingPickerIndex].ID; got != "series-standup" {
+	if got := m.ins.meet.candidates[m.ins.meet.hl].ID; got != "series-standup" {
 		t.Errorf("default highlight = %q, want series-standup (starts sooner, nothing in progress)", got)
 	}
 }
@@ -325,7 +325,7 @@ func TestGMInProgressButOnlyMaybeDoesNotOutrankAcceptedUpcoming(t *testing.T) {
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
 
-	if got := m.meetingPickerCandidates[m.meetingPickerIndex].ID; got != "series-standup" {
+	if got := m.ins.meet.candidates[m.ins.meet.hl].ID; got != "series-standup" {
 		t.Errorf("default highlight = %q, want series-standup (the in-progress meeting was only a \"maybe\")", got)
 	}
 }
@@ -355,7 +355,7 @@ func TestGMAcceptedInProgressStillOutranksMaybeInProgress(t *testing.T) {
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
 
-	if got := m.meetingPickerCandidates[m.meetingPickerIndex].ID; got != "series-offsite" {
+	if got := m.ins.meet.candidates[m.ins.meet.hl].ID; got != "series-offsite" {
 		t.Errorf("default highlight = %q, want series-offsite (accepted; the shorter meeting was only a \"maybe\")", got)
 	}
 }
@@ -384,7 +384,7 @@ func TestGMRecentlyEndedMeetingRanksNearTop(t *testing.T) {
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
 
-	if got := m.meetingPickerCandidates[m.meetingPickerIndex].ID; got != "series-standup" {
+	if got := m.ins.meet.candidates[m.ins.meet.hl].ID; got != "series-standup" {
 		t.Errorf("default highlight = %q, want series-standup (just ended, closer to now than a week-off meeting)", got)
 	}
 }
@@ -406,7 +406,7 @@ func TestGMFilterNarrowsBySubstring(t *testing.T) {
 
 	m = typeKeys(m, "plan")
 
-	matches := meetings.Filter(m.meetingPickerCandidates, m.meetingPickerFilter)
+	matches := meetings.Filter(m.ins.meet.candidates, m.ins.meet.filter)
 	if len(matches) != 1 || matches[0].ID != "series-planning" {
 		t.Fatalf("filtered matches = %+v, want just series-planning", matches)
 	}
@@ -435,7 +435,7 @@ func TestGMFilterAlsoMatchesAttendeeTag(t *testing.T) {
 
 	m = typeKeys(m, "alice")
 
-	matches := meetings.Filter(m.meetingPickerCandidates, m.meetingPickerFilter)
+	matches := meetings.Filter(m.ins.meet.candidates, m.ins.meet.filter)
 	if len(matches) != 1 || matches[0].ID != "series-standup" {
 		t.Fatalf("filtered matches = %+v, want just series-standup", matches)
 	}
@@ -462,7 +462,7 @@ func TestGMFilterIgnoresRecurringSystemTag(t *testing.T) {
 
 	m = typeKeys(m, "recurring")
 
-	matches := meetings.Filter(m.meetingPickerCandidates, m.meetingPickerFilter)
+	matches := meetings.Filter(m.ins.meet.candidates, m.ins.meet.filter)
 	if len(matches) != 0 {
 		t.Fatalf("filtered matches = %+v, want none", matches)
 	}
@@ -516,13 +516,13 @@ func TestGMOffersOneOffEvent(t *testing.T) {
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
 
-	if m.mode != meetingPickerMode {
-		t.Fatalf("mode = %v, want meetingPickerMode", m.mode)
+	if !inMeetingSlot(m) {
+		t.Fatalf("mode = %v, want insert mode on the meeting slot", m.mode)
 	}
-	if len(m.meetingPickerCandidates) != 1 {
-		t.Fatalf("candidates = %d, want 1", len(m.meetingPickerCandidates))
+	if len(m.ins.meet.candidates) != 1 {
+		t.Fatalf("candidates = %d, want 1", len(m.ins.meet.candidates))
 	}
-	c := m.meetingPickerCandidates[0]
+	c := m.ins.meet.candidates[0]
 	if c.Title != "Client Kickoff" {
 		t.Errorf("candidate title = %q, want %q", c.Title, "Client Kickoff")
 	}
@@ -616,12 +616,12 @@ func TestGMOneOffAndRecurringCandidatesCoexist(t *testing.T) {
 
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
-	if len(m.meetingPickerCandidates) != 2 {
-		t.Fatalf("candidates = %d, want 2 (one recurring, one one-off)", len(m.meetingPickerCandidates))
+	if len(m.ins.meet.candidates) != 2 {
+		t.Fatalf("candidates = %d, want 2 (one recurring, one one-off)", len(m.ins.meet.candidates))
 	}
 
 	m = typeKeys(m, "kickoff")
-	matches := meetings.Filter(m.meetingPickerCandidates, m.meetingPickerFilter)
+	matches := meetings.Filter(m.ins.meet.candidates, m.ins.meet.filter)
 	if len(matches) != 1 || matches[0].Title != "Client Kickoff" {
 		t.Fatalf("filtered matches = %+v, want just Client Kickoff", matches)
 	}
@@ -855,20 +855,20 @@ func TestGMArrowKeysMoveHighlight(t *testing.T) {
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
 
-	if m.meetingPickerIndex != 0 {
-		t.Fatalf("initial meetingPickerIndex = %d, want 0", m.meetingPickerIndex)
+	if m.ins.meet.hl != 0 {
+		t.Fatalf("initial hl = %d, want 0", m.ins.meet.hl)
 	}
 	m, _ = sendKeyCmd(m, "down")
-	if m.meetingPickerIndex != 1 {
-		t.Errorf("after down, meetingPickerIndex = %d, want 1", m.meetingPickerIndex)
+	if m.ins.meet.hl != 1 {
+		t.Errorf("after down, hl = %d, want 1", m.ins.meet.hl)
 	}
 	m, _ = sendKeyCmd(m, "down")
-	if m.meetingPickerIndex != 1 {
-		t.Errorf("down past the last candidate = %d, want clamped to 1", m.meetingPickerIndex)
+	if m.ins.meet.hl != 1 {
+		t.Errorf("down past the last candidate = %d, want clamped to 1", m.ins.meet.hl)
 	}
 	m, _ = sendKeyCmd(m, "up")
-	if m.meetingPickerIndex != 0 {
-		t.Errorf("after up, meetingPickerIndex = %d, want 0", m.meetingPickerIndex)
+	if m.ins.meet.hl != 0 {
+		t.Errorf("after up, hl = %d, want 0", m.ins.meet.hl)
 	}
 }
 
@@ -889,21 +889,20 @@ func TestGMTypedLettersFilterRatherThanNavigate(t *testing.T) {
 	// "j" and "k" must filter (a meeting title can legitimately contain
 	// either), unlike the status picker where they navigate.
 	m = typeKeys(m, "jam")
-	if m.meetingPickerFilter != "jam" {
-		t.Errorf("meetingPickerFilter = %q, want %q (j/k should filter here, not navigate)", m.meetingPickerFilter, "jam")
+	if m.ins.meet.filter != "jam" {
+		t.Errorf("filter = %q, want %q (j/k should filter here, not navigate)", m.ins.meet.filter, "jam")
 	}
-	matches := meetings.Filter(m.meetingPickerCandidates, m.meetingPickerFilter)
+	matches := meetings.Filter(m.ins.meet.candidates, m.ins.meet.filter)
 	if len(matches) != 1 || matches[0].ID != "series-jam" {
 		t.Errorf("filtered matches = %+v, want just series-jam", matches)
 	}
 }
 
-// TestMeetingPickerCandidatesShowInInfoBufferNotOnPromptLine guards the
-// "Attach meeting:" section of the info buffer (see meetingPickerLines):
-// the "gM" picker's candidate list lives there, one per line — the
-// command line itself only ever shows the "Attach meeting" prefix, the
-// match count, and the typed filter.
-func TestMeetingPickerCandidatesShowInInfoBufferNotOnPromptLine(t *testing.T) {
+// TestMeetingCandidatesShowInInfoBuffer guards the info buffer's
+// "Meetings:" section while the caret is on the meetings line's slot:
+// every synced meeting matching the filter, one per line, with
+// "(attached)" on those already on the line.
+func TestMeetingCandidatesShowInInfoBuffer(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
@@ -914,41 +913,24 @@ func TestMeetingPickerCandidatesShowInInfoBufferNotOnPromptLine(t *testing.T) {
 	})
 	m := New(ws)
 	m.cursor = findRow(t, m, "Call the vet about Fido's checkup")
+	m.currentHeadline().SetProperty("GCAL_RECURRING_EVENT_IDS", "series-standup")
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
-
-	rendered := stripANSI(m.renderMeetingPicker())
-	if strings.Contains(rendered, "Weekly Standup") {
-		t.Errorf("rendered = %q, the meeting title should not appear here anymore", rendered)
-	}
-	if !strings.Contains(rendered, "Attach meeting") {
-		t.Errorf("rendered = %q, want the \"Attach meeting\" prefix", rendered)
-	}
 
 	var bufLines []string
 	for _, l := range m.infoBufferLines() {
 		bufLines = append(bufLines, stripANSI(l))
 	}
-	if !containsSubstring(bufLines, "Attach meeting:") {
-		t.Errorf("info buffer missing \"Attach meeting:\" section: %#v", bufLines)
+	if !containsSubstring(bufLines, "Meetings:") {
+		t.Errorf("info buffer missing \"Meetings:\" section: %#v", bufLines)
 	}
-	if !containsSubstring(bufLines, "Weekly Standup") {
-		t.Errorf("info buffer missing candidate title: %#v", bufLines)
-	}
-
-	target := m.currentHeadline()
-	target.SetProperty("GCAL_RECURRING_EVENT_IDS", "series-standup")
-	bufLines = nil
-	for _, l := range m.infoBufferLines() {
-		bufLines = append(bufLines, stripANSI(l))
-	}
-	if !containsSubstring(bufLines, "(attached)") {
-		t.Errorf("info buffer missing \"(attached)\" marker for an already-attached candidate: %#v", bufLines)
+	if !containsSubstring(bufLines, "Weekly Standup  (attached)") {
+		t.Errorf("info buffer missing the attached candidate: %#v", bufLines)
 	}
 }
 
 // TestMeetingPickerHighlightsCurrentCandidateInInfoBuffer guards that the
-// highlighted candidate (meetingPickerIndex) is the one actually marked
+// highlighted candidate (hl) is the one actually marked
 // (cursorStyle's background tint) among the info buffer's "Attach
 // meeting:" lines, not just tracked internally.
 func TestMeetingPickerHighlightsCurrentCandidateInInfoBuffer(t *testing.T) {
@@ -968,7 +950,7 @@ func TestMeetingPickerHighlightsCurrentCandidateInInfoBuffer(t *testing.T) {
 	m, _ = sendKeyCmd(m, "down")
 
 	var highlightedLine string
-	for _, l := range m.meetingPickerLines() {
+	for _, l := range m.insertMeetingLines() {
 		if strings.Contains(l, cursorStyleSGR()) {
 			highlightedLine = l
 		}
@@ -981,7 +963,7 @@ func TestMeetingPickerHighlightsCurrentCandidateInInfoBuffer(t *testing.T) {
 	}
 }
 
-func TestRenderMeetingPickerNoMatches(t *testing.T) {
+func TestMeetingFilterWithNoMatchesShowsNothingAndEnterKeepsSlot(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
@@ -996,9 +978,15 @@ func TestRenderMeetingPickerNoMatches(t *testing.T) {
 	m = sendKey(m, "M")
 	m = typeKeys(m, "zzz-no-match")
 
-	rendered := stripANSI(m.renderMeetingPicker())
-	if !strings.Contains(rendered, "no matches") {
-		t.Errorf("rendered = %q, want it to say no matches", rendered)
+	if lines := m.insertMeetingLines(); lines != nil {
+		t.Errorf("insertMeetingLines = %q, want none", lines)
+	}
+	m, _ = sendKeyCmd(m, "enter")
+	if !inMeetingSlot(m) {
+		t.Errorf("Enter with nothing matching left the slot")
+	}
+	if !strings.Contains(m.message, "No meeting matches") {
+		t.Errorf("message = %q, want it to say nothing matches", m.message)
 	}
 }
 
@@ -1104,7 +1092,14 @@ func TestGMRefusesOnImmutableEntry(t *testing.T) {
 	m = sendKey(m, "g")
 	m = sendKey(m, "M")
 
-	if m.mode == meetingPickerMode {
+	if inMeetingSlot(m) {
 		t.Errorf("gM opened the picker on a locked entry")
 	}
+}
+
+// inMeetingSlot reports whether m is in insert mode with the caret on
+// the meetings line's slot, as "gM" leaves it.
+func inMeetingSlot(m Model) bool {
+	e := m.ins.meet
+	return m.mode == insertMode && e != nil && e.active && e.idx == len(e.refs)
 }

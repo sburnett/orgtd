@@ -163,7 +163,7 @@ func (m *Model) startCapture() tea.Cmd {
 }
 
 // startCaptureAndPickMeeting ("gX") is startCapture immediately followed
-// by "gM" (see startMeetingPicker) once the capture's insert session
+// by "gM" (see startMeetingEdit) once the capture's insert session
 // finishes successfully (see insertContext.thenPickMeeting/applyEditedEntry) —
 // a shortcut for the common case of capturing something during a
 // meeting and wanting to attach that meeting to it right away, without
@@ -210,7 +210,7 @@ func (m *Model) startCaptureImpl(thenPickMeeting bool) tea.Cmd {
 // interactive, so a wrong guess (any meeting merely in progress at the
 // moment of capture, whether or not it's actually relevant) could only
 // be undone by hand-editing properties afterward. "gM" (see
-// startMeetingPicker) is the deliberate, interactive way to attach a
+// startMeetingEdit) is the deliberate, interactive way to attach a
 // meeting instead — nothing here does it for you, though
 // thenPickMeeting (set only by startCaptureAndPickMeeting, "gX") queues
 // it up to run automatically right after the insert session commits —

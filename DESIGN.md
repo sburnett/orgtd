@@ -247,10 +247,10 @@ including its known weak points, so changes can be made deliberately.
 | `search.go` | `/` `?` `n` `N` incremental search and the search row space |
 | `edit_ops.go` | Delete/yank/paste/promote/demote and bulk status changes |
 | `registers.go` | Vim-style registers: the unnamed one, `0`-`9`, `a`-`z`/`A`-`Z`, the `_` black hole and the read-only `%`; storing a yank or delete, and the `"<register>` prefix (`runWithRegister`) |
-| `status_picker.go`, `deadline.go`, `tag_prompt.go`, `meeting_picker.go` | The `r`/`R`, `gd`, `gt`, `gM` prompts |
+| `status_picker.go`, `deadline.go`, `tag_prompt.go` | The `r`/`R`, `gd`, `gt` prompts |
 | `closing_note.go` | `closingNoteMode`: the note the status picker asks for when a change completes an entry (`closesAny`), typed in place under each target, and recording it with the change (`withClosingNote`) |
 | `editor.go` | `$EDITOR` round trip: scratch files, entry context, `finishEdit`, and `applyEditedEntry`, which insert mode shares (the command line itself is built by `internal/extprog`) |
-| `insert_mode.go`, `insert_keyword.go`, `insert_timestamp.go`, `insert_tags.go`, `insert_note.go`, `textbuf.go` | Insert mode: editing an entry's text in place (i/I/a/A/o/O/capture), drawn over its rows in the listing; the TODO keyword as a one-character slot set with the status picker's shortcuts; timestamps as one character each, changed through a `gd`-style date prompt; each tag as one character, edited in a tag area at the end of the first line; a closing note typed in place (`r`, or the keyword slot); `textBuffer` is the line editor underneath |
+| `insert_mode.go`, `insert_keyword.go`, `insert_timestamp.go`, `insert_tags.go`, `insert_meetings.go`, `insert_note.go`, `textbuf.go` | Insert mode: editing an entry's text in place (i/I/a/A/o/O/capture), drawn over its rows in the listing; the TODO keyword as a one-character slot set with the status picker's shortcuts; timestamps as one character each, changed through a `gd`-style date prompt; each tag as one character, edited in a tag area at the end of the first line; the meeting properties as one line of attached meetings, each one character, with a slot for attaching more (`gM`, which applies its choice directly with `buildMeetingAttachAction`); a closing note typed in place (`r`, or the keyword slot); `textBuffer` is the line editor underneath |
 | `edit_file.go` | `:edit`/`:e`: open, load or create a file in the org directory or `reference/` and focus its header |
 | `capture.go` | Inserting entries (`o`/`O`/`gC`/`gX`) and calendar-view capture |
 | `urlformat.go`, `format_links.go` | Live URL formatting while editing; the `:format-links` batch (both run formatters through `internal/extprog`) |
@@ -368,7 +368,7 @@ set to the pane's width, so row rendering needs no changes.
 ### Modes and input
 
 `Model.mode` selects how a key is interpreted (normal, command, select,
-deadline, search, confirm, visual, meetingPicker, tag). Everything that
+deadline, search, confirm, visual, tag). Everything that
 varies per mode is one `modeSpec` in `modes.go`'s `modeSpecs` table: its
 key handler, how its prompt row is drawn, and any info-buffer sections it
 adds — `Update`, `View` and the info buffer just look the spec up. Multi-key chords (`gg`, `dd`, `zo`, `m<letter>`,

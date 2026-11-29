@@ -99,7 +99,7 @@ func withResponseStatus(h *org.Headline, status string) *org.Headline {
 // an earlier version of capture that auto-attached whatever meeting
 // happened to be in progress at the moment of capture (GCAL_EVENT_LINKS/
 // GCAL_RECURRING_EVENT_IDS/GCAL_RECURRING_EVENT_LINKS, plus a body
-// comment). That was removed in favor of "gM" (see meeting_picker_test.go)
+// comment). That was removed in favor of "gM" (see meeting_attach_test.go)
 // — an interactive, deliberate way to attach a meeting — since capture
 // itself isn't interactive: a wrong guess could only be fixed by hand,
 // which defeats the point of automating it. This covers both a one-off
@@ -192,7 +192,7 @@ func TestCaptureWorksWhileReviewing(t *testing.T) {
 // commitCapture simulates a :capture/gC session's editor finishing with
 // body, preserving switchToOutline the way startCaptureImpl itself
 // records it (see insertContext.switchToOutline) — mirrors
-// commitCaptureAndPickMeeting (meeting_picker_test.go), which
+// commitCaptureAndPickMeeting (meeting_attach_test.go), which
 // additionally sets thenPickMeeting for "gX". Unlike commitTentative/
 // commitCaptureRollback, it locates the tentative headline via the
 // inbox file directly rather than m.currentHeadline(): from a view
