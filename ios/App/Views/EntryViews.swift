@@ -353,12 +353,15 @@ struct EntryListRow: View {
 }
 
 /// An open row's details: dates, notes (links tappable), tags,
-/// properties (always shown), pending status, and — given `edit` (a
-/// list with no swipe actions for them) — the state menu and pencil.
+/// properties (always shown), pending status, a share button (the
+/// entry's org text, subtree and all), and — given `edit` (a list with
+/// no swipe actions for them) — the state menu and pencil.
 struct InlineEntryDetails: View {
     @Environment(AppModel.self) private var model
     let entry: Entry
     let edit: (() -> Void)?
+    /// The entry's org text for the share button, once loaded.
+    @State private var shareText: String?
 
     /// Whether there's nothing to show but the title.
     private var isEmpty: Bool {
@@ -406,9 +409,9 @@ struct InlineEntryDetails: View {
             if isEmpty && edit == nil {
                 Text("No details").font(.footnote).foregroundStyle(.secondary)
             }
-            if let edit {
+            if edit != nil || shareText != nil {
                 HStack(spacing: 12) {
-                    if !entry.isReference {
+                    if edit != nil && !entry.isReference {
                         StateMenu(entry: entry) {
                             HStack(spacing: 4) {
                                 if entry.keyword.isEmpty {
@@ -425,20 +428,40 @@ struct InlineEntryDetails: View {
                         .accessibilityLabel("State")
                     }
                     Spacer()
-                    Button(action: edit) {
-                        Image(systemName: "pencil")
-                            .font(.body.weight(.semibold))
-                            .frame(width: 36, height: 30)
+                    if let shareText {
+                        ShareLink(item: shareText, preview: SharePreview(entry.title)) {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.body.weight(.semibold))
+                                .frame(width: 36, height: 30)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel("Share")
                     }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Edit")
+                    if let edit {
+                        Button(action: edit) {
+                            Image(systemName: "pencil")
+                                .font(.body.weight(.semibold))
+                                .frame(width: 36, height: 30)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel("Edit")
+                    }
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 12).fill(entryPanelBackground))
+        // Reloaded whenever the entry changes (an edit, a sync) or closed
+        // entries are shown or hidden.
+        .task(id: ShareKey(entry: entry, showClosed: model.showClosed)) { shareText = await model.entryText(entry) }
     }
+}
+
+/// What the share text depends on, to reload it when either changes.
+private struct ShareKey: Hashable {
+    var entry: Entry
+    var showClosed: Bool
 }
 
 /// An open row's edit form — the capture form's fields, in place, and a

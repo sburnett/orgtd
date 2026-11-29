@@ -168,6 +168,11 @@ actor CoreClient {
         try decode(SearchResult.self) { MobilecoreSearch(groupDir, query, $0) }
     }
 
+    func entryText(entryID: String, showClosed: Bool) throws -> String {
+        let now = self.now
+        return try CoreClient.check { MobilecoreEntryText(groupDir, entryID, showClosed, now, $0) }
+    }
+
     func tags() throws -> [String] {
         try decode([String].self) { MobilecoreTags(groupDir, $0) }
     }

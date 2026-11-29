@@ -147,3 +147,31 @@ func Tags(groupDir string) (string, error) {
 	})
 	return toJSON(tags)
 }
+
+// EntryText returns the org text of the entry entryID (an entry DTO's
+// ID) and its subtree, as it stands in the working tree, promoted to a
+// top-level headline (org.RenderSubtree) — what the app's share button
+// hands to other apps. Like Outline, unless showClosed, a descendant
+// closed more than hide_closed_after ago is left out with its subtree
+// (never in reference material), so what's shared is what the outline
+// shows. A pending capture is in the working tree too, so it shares the
+// same way.
+func EntryText(groupDir, entryID string, showClosed bool, nowUnix int64) (string, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	l, err := load(groupDir)
+	if err != nil {
+		return "", err
+	}
+	_, f, h, err := l.lookup(entryID)
+	if err != nil {
+		return "", err
+	}
+	var keep func(*org.Headline) bool
+	if !showClosed && !l.ws.IsReference(f) {
+		t := now(nowUnix)
+		after := time.Duration(l.cfg.HideClosedAfter)
+		keep = func(h *org.Headline) bool { return !orgdate.StaleClosed(h, t, after) }
+	}
+	return org.RenderSubtree(h, keep), nil
+}

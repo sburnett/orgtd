@@ -82,6 +82,36 @@ func RenderEntry(h *Headline) string {
 	return b.String()
 }
 
+// RenderSubtree serializes h and its subtree as RenderFile would (text
+// nothing has changed comes out as it was read), with every headline's
+// stars shifted so h itself is a top-level headline, for sharing the
+// entry on its own: pasted into another org file, it is a subtree of its
+// own. Unless keep is nil, a descendant keep rejects is left out with
+// its subtree (h itself is always kept). Trailing blank lines are
+// dropped; the result ends in one newline.
+func RenderSubtree(h *Headline, keep func(*Headline) bool) string {
+	var b strings.Builder
+	var walk func(h *Headline)
+	walk = func(h *Headline) {
+		writeOwnText(&b, h)
+		for _, c := range h.Children {
+			if keep == nil || keep(c) {
+				walk(c)
+			}
+		}
+	}
+	walk(h)
+	lines := strings.Split(strings.TrimRight(b.String(), " \t\n"), "\n")
+	for i, line := range lines {
+		// Every headline in the subtree is deeper than h, so this leaves
+		// at least one star.
+		if headlineRe.MatchString(line) {
+			lines[i] = line[h.Level-1:]
+		}
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
 // writeOwnText writes h's own text as it was parsed, if nothing has
 // changed it since (see Headline.src), or else regenerated from its
 // fields.

@@ -363,6 +363,14 @@ final class AppModel {
         try await core.parseDate(input)
     }
 
+    /// The org text of `entry` and its subtree, as a top-level headline,
+    /// for sharing — minus the closed entries the outline hides, unless
+    /// it's showing them; nil if it can't be read (the outline changed
+    /// under it).
+    func entryText(_ entry: Entry) async -> String? {
+        try? await core.entryText(entryID: entry.id, showClosed: showClosed)
+    }
+
     func search(_ query: String) async -> [Entry] {
         (try? await core.search(query).entries) ?? []
     }

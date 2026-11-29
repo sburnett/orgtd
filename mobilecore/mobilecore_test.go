@@ -914,3 +914,59 @@ func TestSetStateLogsAClosingNote(t *testing.T) {
 		t.Errorf("body = %q, want the note first", after.Body)
 	}
 }
+
+func TestEntryTextIsTheSubtreeAtTopLevel(t *testing.T) {
+	g, _ := setup(t)
+	res := decode[searchResult](t)(Search(g, "Router skeleton with version negotiation"))
+	if len(res.Entries) != 1 {
+		t.Fatalf("results = %+v", res.Entries)
+	}
+	got, err := EntryText(g, res.Entries[0].ID, false, fixtureNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "* TODO Router skeleton with version negotiation\n" +
+		"** NEXT Add version middleware\n" +
+		"     SCHEDULED: <2026-10-08 Thu>\n" +
+		"     :PROPERTIES:\n" +
+		"     :CREATED: [2026-10-01 Thu 11:00]\n" +
+		"     :END:\n" +
+		"     Should default to the latest stable version when no version is given,\n" +
+		"     and reject unknown versions with a 400.\n" +
+		"** TODO Table-driven tests for negotiation edge cases\n" +
+		"** TODO Benchmark routing overhead against v1\n"
+	if got != want {
+		t.Errorf("EntryText =\n%s\nwant\n%s", got, want)
+	}
+	if _, err := EntryText(g, "work.org:99", false, fixtureNow); err == nil {
+		t.Error("EntryText of a missing entry: no error")
+	}
+}
+
+func TestEntryTextLeavesOutWhatTheOutlineHides(t *testing.T) {
+	g, _ := setup(t)
+	res := decode[searchResult](t)(Search(g, "Write up the three options"))
+	if len(res.Entries) != 1 {
+		t.Fatalf("results = %+v", res.Entries)
+	}
+	id, err := parseEntryID(res.Entries[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := id.parent()
+	parent := p.String()
+	hidden, err := EntryText(g, parent, false, fixtureNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(hidden, "Write up the three options") {
+		t.Errorf("stale DONE child shared:\n%s", hidden)
+	}
+	shown, err := EntryText(g, parent, true, fixtureNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(shown, "** DONE Write up the three options") {
+		t.Errorf("showClosed lost the DONE child:\n%s", shown)
+	}
+}

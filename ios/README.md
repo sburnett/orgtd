@@ -2,8 +2,8 @@
 
 An iPhone companion to orgtd: capture into the inbox from the share
 sheet, read the outline and agenda, add entries anywhere in the outline
-(the inbox included), and edit entries (their TODO state, title, notes,
-tags and dates). Share-sheet captures are appended to `inbox_file`, new
+(the inbox included), edit entries (their TODO state, title, notes,
+tags and dates), and share an entry's org text with other apps. Share-sheet captures are appended to `inbox_file`, new
 outline entries are inserted where you put them, and edits
 rewrite just the changed entry's own lines. All of these are committed
 to a `mobile` branch, which desktop orgtd applies on your computer (or
@@ -287,6 +287,13 @@ either.
   - Like state changes, an edit waits for your computer to merge it if
     the entry changed there before you merged.
   - A capture that isn't merged yet is edited as a capture.
+- **Sharing an entry:** open its details and tap the share button
+  (Outline and Agenda alike) to send it to another app through the
+  share sheet, as org text: the entry and its subtree, exactly as
+  written in the file, with its headlines moved up so the entry is a
+  top-level `*` headline. Closed entries Outline hides are left out,
+  with everything under them, unless it's showing closed items. Pasted into another org file, it's a subtree
+  of its own. A capture that isn't merged yet shares the same way.
 
 ## On your computer
 

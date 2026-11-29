@@ -323,3 +323,44 @@ func TestDeletingTheLastPropertyRemovesTheDrawer(t *testing.T) {
 		t.Errorf("planning-like body line became planning: scheduled=%v body=%q", h.Scheduled, h.Body)
 	}
 }
+
+func TestRenderSubtreeKeepsSourceAndPromotesToTopLevel(t *testing.T) {
+	src := "* Projects\n" +
+		"** TODO [#A] Share an entry   :ios:\n" +
+		"   SCHEDULED: <2026-11-30 Mon>\n" +
+		"   :PROPERTIES:\n" +
+		"   :CREATED:  [2026-11-29 Sun 13:13]\n" +
+		"   :END:\n" +
+		"   Notes, *bold* and\n" +
+		"   - a list\n" +
+		"*** NEXT Child\n" +
+		"**** Grandchild\n" +
+		"\n" +
+		"** Sibling\n"
+	f, err := Parse(strings.NewReader(src), "p.org", DefaultKeywords())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := RenderSubtree(f.Headlines[0].Children[0], nil)
+	want := "* TODO [#A] Share an entry   :ios:\n" +
+		"   SCHEDULED: <2026-11-30 Mon>\n" +
+		"   :PROPERTIES:\n" +
+		"   :CREATED:  [2026-11-29 Sun 13:13]\n" +
+		"   :END:\n" +
+		"   Notes, *bold* and\n" +
+		"   - a list\n" +
+		"** NEXT Child\n" +
+		"*** Grandchild\n"
+	if got != want {
+		t.Errorf("RenderSubtree =\n%s\nwant\n%s", got, want)
+	}
+	if got := RenderSubtree(f.Headlines[0].Children[1], nil); got != "* Sibling\n" {
+		t.Errorf("leaf = %q", got)
+	}
+	notChild := func(h *Headline) bool { return h.Title != "Child" }
+	if got := RenderSubtree(f.Headlines[0], notChild); got != "* Projects\n** TODO [#A] Share an entry   :ios:\n"+
+		"   SCHEDULED: <2026-11-30 Mon>\n   :PROPERTIES:\n   :CREATED:  [2026-11-29 Sun 13:13]\n   :END:\n"+
+		"   Notes, *bold* and\n   - a list\n** Sibling\n" {
+		t.Errorf("without Child = %q", got)
+	}
+}

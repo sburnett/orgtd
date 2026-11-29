@@ -245,6 +245,7 @@ func Agenda(groupDir string, nowUnix int64) (json string, err error)
 func Inbox(groupDir string) (json string, err error)
 func Outline(groupDir string, showClosed bool, nowUnix int64) (json string, err error)
 func Search(groupDir, query string) (json string, err error)
+func EntryText(groupDir, entryID string) (orgText string, err error) // for sharing
 ```
 
 Time always comes in from the caller (`nowUnix`), mirroring the desktop's
