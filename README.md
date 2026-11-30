@@ -79,7 +79,12 @@ to start otherwise, saying why and where the directory came from
 (`--dir`, `$ORGTD_DIR`, `org_dir` or the default), and how to `git init`
 one if there's no `.git` at all. A subdirectory of a repository won't
 do, nor will a `.git` *file* (a linked worktree, a submodule or a
-`--separate-git-dir` clone). On any other branch,
+`--separate-git-dir` clone). Nor will one that keeps its refs in git's
+newer reftable format (`extensions.refStorage = reftable`, which
+`init.defaultRefFormat` can make the default for new repositories); orgtd
+says so, and how to convert it in place with
+`git refs migrate --ref-format=files`, which changes nothing else about
+the repository or its remotes. On any other branch,
 or a detached `HEAD`, it opens but won't save until you check out the
 main branch again. No `git` program is needed: orgtd reads and writes
 the repository itself.

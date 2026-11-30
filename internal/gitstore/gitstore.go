@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/gofrs/flock"
 
@@ -99,7 +100,7 @@ func Open(dir, mainBranch string, ignore []string, kw org.Keywords) (*Store, err
 		return nil, err
 	}
 	if _, err := git.PlainOpen(abs); err != nil {
-		return nil, fmt.Errorf("%s: %w: go-git can't open the repository: %v", abs, ErrNotRepo, err)
+		return nil, fmt.Errorf("%s: %w: go-git can't open the repository: %v%s", abs, ErrNotRepo, err, reftableHint(abs, gitDir, err))
 	}
 	if mainBranch == "" {
 		mainBranch = "main"
@@ -124,6 +125,47 @@ func Open(dir, mainBranch string, ignore []string, kw org.Keywords) (*Store, err
 	}
 	s.mergeLock = flock.New(filepath.Join(gitDir, "orgtd", "merge.lock"))
 	return s, nil
+}
+
+// reftableHint is what Open adds to go-git's error opening dir when it's
+// certainly because the repository keeps its refs in git's reftable
+// format, which go-git doesn't support: go-git refused an extension
+// (err), the repository's config sets extensions.refStorage to
+// reftable, and gitDir has the reftable directory that format keeps
+// them in. It says how to convert the repository to the files format,
+// and which of the config's other extensions go-git will still refuse
+// afterwards. It's "" in any other case.
+func reftableHint(dir, gitDir string, err error) string {
+	if !errors.Is(err, git.ErrUnknownExtension) {
+		return ""
+	}
+	f, err := os.Open(filepath.Join(gitDir, "config"))
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	cfg, err := config.ReadConfig(f)
+	if err != nil || !cfg.Raw.HasSection("extensions") {
+		return ""
+	}
+	reftable := false
+	var others []string
+	for _, opt := range cfg.Raw.Section("extensions").Options {
+		switch key := strings.ToLower(opt.Key); {
+		case key == "refstorage" && strings.EqualFold(opt.Value, "reftable"):
+			reftable = true
+		case key != "noop" && key != "noop-v1": // the only ones go-git knows
+			others = append(others, key)
+		}
+	}
+	if fi, err := os.Stat(filepath.Join(gitDir, "reftable")); !reftable || err != nil || !fi.IsDir() {
+		return ""
+	}
+	hint := fmt.Sprintf("\nThe repository keeps its refs in git's reftable format, which go-git (the git library orgtd uses) doesn't support. Converting it to the classic files format changes nothing else, including remotes:\n  git -C %s refs migrate --ref-format=files\nThat needs git 2.46 or later (and if it refuses because of reflogs, a newer git).", dir)
+	if len(others) > 0 {
+		hint += fmt.Sprintf("\nThat won't be enough by itself: go-git doesn't support its other extensions either (%s).", strings.Join(others, ", "))
+	}
+	return hint
 }
 
 // checkGitDir is Open's check that gitDir, dir's .git, is a directory,

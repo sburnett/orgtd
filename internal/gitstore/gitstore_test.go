@@ -150,6 +150,71 @@ func TestOpenReportsGoGitError(t *testing.T) {
 	}
 }
 
+// TestOpenReftableHint checks that a real reftable repository gets the
+// hint, and that the command it gives makes the repository one Open
+// accepts.
+func TestOpenReftableHint(t *testing.T) {
+	dir := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", "-b", "main", "--ref-format=reftable", dir).CombinedOutput(); err != nil {
+		t.Skipf("this git can't make a reftable repository: %v\n%s", err, out)
+	}
+	_, err := Open(dir, "main", nil, org.DefaultKeywords())
+	want := "git -C " + dir + " refs migrate --ref-format=files"
+	if !errors.Is(err, ErrNotRepo) || !strings.Contains(err.Error(), want) {
+		t.Fatalf("Open = %v, want ErrNotRepo suggesting %q", err, want)
+	}
+	if strings.Contains(err.Error(), "won't be enough") {
+		t.Errorf("Open = %v, want no other extensions listed", err)
+	}
+	if out, err := exec.Command("git", "-C", dir, "refs", "migrate", "--ref-format=files").CombinedOutput(); err != nil {
+		t.Skipf("this git can't migrate refs: %v\n%s", err, out)
+	}
+	open(t, dir).Close()
+}
+
+// TestOpenReftableHintOnlyWhenSure checks the cases that look like
+// reftable but aren't certainly it, or not it alone.
+func TestOpenReftableHintOnlyWhenSure(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		extensions string
+		reftable   bool // whether there's a .git/reftable directory
+		want       string
+	}{
+		{"another extension", "\tobjectformat = sha256\n", false, ""},
+		{"no reftable directory", "\trefstorage = reftable\n", false, ""},
+		{"refstorage files", "\trefstorage = files\n", true, ""},
+		{"with another extension", "\trefStorage = reftable\n\tobjectFormat = sha256\n", true, "won't be enough by itself: go-git doesn't support its other extensions either (objectformat)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := newRepo(t, nil)
+			f, err := os.OpenFile(filepath.Join(dir, ".git", "config"), os.O_APPEND|os.O_WRONLY, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.WriteString("[core]\n\trepositoryformatversion = 1\n[extensions]\n" + tc.extensions); err != nil {
+				t.Fatal(err)
+			}
+			f.Close()
+			if tc.reftable {
+				if err := os.Mkdir(filepath.Join(dir, ".git", "reftable"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, err = Open(dir, "main", nil, org.DefaultKeywords())
+			if !errors.Is(err, ErrNotRepo) {
+				t.Fatalf("Open = %v, want ErrNotRepo", err)
+			}
+			if got := strings.Contains(err.Error(), "refs migrate"); got != (tc.want != "") {
+				t.Errorf("Open = %v, want hint: %v", err, tc.want != "")
+			}
+			if tc.want != "" && !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("Open = %v, want it to contain %q", err, tc.want)
+			}
+		})
+	}
+}
+
 func TestSaveOnUnbornBranch(t *testing.T) {
 	dir := newRepo(t, nil)
 	s := open(t, dir)
