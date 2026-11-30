@@ -87,6 +87,22 @@ func resolveOrgDir(f flagValues, orgtdDirEnv string, user *config.Config) (dir, 
 	}
 }
 
+// orgDirSource says, for error messages, where resolveOrgDir found the
+// org directory: layer is the one it returned, and configPath the user
+// config file it read.
+func orgDirSource(layer, configPath string) string {
+	switch layer {
+	case config.LayerFlag:
+		return "--dir"
+	case config.LayerEnv:
+		return "$ORGTD_DIR"
+	case config.LayerUser:
+		return "org_dir in " + configPath
+	default:
+		return "the default, ~/org"
+	}
+}
+
 // resolveLayers merges the command line (f), $ORGTD_DIR (orgtdDirEnv),
 // the user's config file (user), the org directory's own committed
 // .orgtd.toml (repo, may be nil) and the built-in defaults into the one

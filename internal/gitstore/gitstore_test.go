@@ -111,8 +111,42 @@ func gitCheck(t *testing.T, dir string) {
 
 func TestOpenRefusesNonRepository(t *testing.T) {
 	_, err := Open(t.TempDir(), "main", nil, org.DefaultKeywords())
-	if !errors.Is(err, ErrNotRepo) {
-		t.Errorf("Open = %v, want ErrNotRepo", err)
+	if !errors.Is(err, ErrNoGitDir) {
+		t.Errorf("Open = %v, want ErrNoGitDir", err)
+	}
+}
+
+func TestOpenRefusesRepositorySubdirectory(t *testing.T) {
+	dir := newRepo(t, nil)
+	sub := filepath.Join(dir, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Open(sub, "main", nil, org.DefaultKeywords())
+	if !errors.Is(err, ErrNotRepo) || errors.Is(err, ErrNoGitDir) || !strings.Contains(err.Error(), "inside the repository at "+dir) {
+		t.Errorf("Open = %v, want ErrNotRepo (not ErrNoGitDir) naming the repository at %s", err, dir)
+	}
+}
+
+func TestOpenRefusesGitFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: /elsewhere/.git/worktrees/org\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Open(dir, "main", nil, org.DefaultKeywords())
+	if !errors.Is(err, ErrNotRepo) || errors.Is(err, ErrNoGitDir) || !strings.Contains(err.Error(), "/elsewhere/.git/worktrees/org") {
+		t.Errorf("Open = %v, want ErrNotRepo (not ErrNoGitDir) quoting the .git file", err)
+	}
+}
+
+func TestOpenReportsGoGitError(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Open(dir, "main", nil, org.DefaultKeywords())
+	if !errors.Is(err, ErrNotRepo) || errors.Is(err, ErrNoGitDir) || !strings.Contains(err.Error(), "go-git can't open") {
+		t.Errorf("Open = %v, want ErrNotRepo (not ErrNoGitDir) with go-git's reason", err)
 	}
 }
 

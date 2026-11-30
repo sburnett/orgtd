@@ -31,6 +31,10 @@ import (
 // git repository.
 var ErrNotRepo = errors.New("not the root of a git repository")
 
+// ErrNoGitDir is the ErrNotRepo Open returns when the directory has no
+// .git at all, the one case `git init` would fix.
+var ErrNoGitDir = fmt.Errorf("%w: no .git there", ErrNotRepo)
+
 // Store is one orgtd instance's handle on the repository. Create it with
 // Open; Close releases its locks. Its methods are safe to call from
 // several goroutines at once (the UI polls on one of its own while saves
@@ -91,11 +95,11 @@ func Open(dir, mainBranch string, ignore []string, kw org.Keywords) (*Store, err
 		return nil, err
 	}
 	gitDir := filepath.Join(abs, ".git")
-	if fi, err := os.Stat(gitDir); err != nil || !fi.IsDir() {
-		return nil, fmt.Errorf("%s: %w (run `git init` there first)", abs, ErrNotRepo)
+	if err := checkGitDir(abs, gitDir); err != nil {
+		return nil, err
 	}
 	if _, err := git.PlainOpen(abs); err != nil {
-		return nil, fmt.Errorf("%s: %w: %v", abs, ErrNotRepo, err)
+		return nil, fmt.Errorf("%s: %w: go-git can't open the repository: %v", abs, ErrNotRepo, err)
 	}
 	if mainBranch == "" {
 		mainBranch = "main"
@@ -120,6 +124,37 @@ func Open(dir, mainBranch string, ignore []string, kw org.Keywords) (*Store, err
 	}
 	s.mergeLock = flock.New(filepath.Join(gitDir, "orgtd", "merge.lock"))
 	return s, nil
+}
+
+// checkGitDir is Open's check that gitDir, dir's .git, is a directory,
+// with an error saying what's there instead: nothing (ErrNoGitDir, or
+// if dir is inside a repository, an ErrNotRepo naming it, since orgtd
+// needs its root and `git init` would only nest another), a
+// .git file (a linked worktree, submodule or --separate-git-dir
+// checkout, whose real git directory is elsewhere, which orgtd doesn't
+// follow), or something it can't stat.
+func checkGitDir(dir, gitDir string) error {
+	fi, err := os.Stat(gitDir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		for p := filepath.Dir(dir); ; p = filepath.Dir(p) {
+			if _, err := os.Stat(filepath.Join(p, ".git")); err == nil {
+				return fmt.Errorf("%s: %w: no .git there; it's inside the repository at %s, but must be its root", dir, ErrNotRepo, p)
+			}
+			if filepath.Dir(p) == p {
+				return fmt.Errorf("%s: %w", dir, ErrNoGitDir)
+			}
+		}
+	case err != nil:
+		return fmt.Errorf("%s: %w: can't read .git: %v", dir, ErrNotRepo, err)
+	case !fi.IsDir():
+		detail := ""
+		if b, err := os.ReadFile(gitDir); err == nil {
+			detail = fmt.Sprintf(" (it says %q)", strings.TrimSpace(string(b)))
+		}
+		return fmt.Errorf("%s: %w: .git is a file, not a directory%s, as in a linked worktree, a submodule or a --separate-git-dir clone, which orgtd doesn't support; use a regular clone", dir, ErrNotRepo, detail)
+	}
+	return nil
 }
 
 // Close releases the instance and merge locks, as the OS would if the

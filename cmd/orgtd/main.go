@@ -36,7 +36,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "orgtd: %v\n", err)
 		os.Exit(1)
 	}
-	orgDir, _ := resolveOrgDir(*flags, os.Getenv("ORGTD_DIR"), fileCfg)
+	orgDir, orgDirLayer := resolveOrgDir(*flags, os.Getenv("ORGTD_DIR"), fileCfg)
 	repoCfg, warnings, err := config.LoadRepo(orgDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "orgtd: %v\n", err)
@@ -67,8 +67,8 @@ func main() {
 		}
 		// Deliberately not the whole config: it holds the Google OAuth
 		// client secret.
-		log.Printf("orgtd starting: dir=%q editor=%q url_formatter=%q url_formatter_prefixes=%v format_links_url_formatter=%q agenda_days=%d snippets_days=%d inbox_file=%q calendar_file=%q meeting_tags_file=%q outline_ignore_files=%v scratch_dir=%q hide_closed_after=%s",
-			cfg.OrgDir, cfg.Editor, cfg.URLFormatter, cfg.URLFormatterPrefixes, cfg.FormatLinksURLFormatter, cfg.AgendaWindowDays, cfg.SnippetsWindowDays, cfg.InboxFile, cfg.CalendarFile, cfg.MeetingTagsFile, cfg.OutlineIgnoreFiles, cfg.ScratchDir, cfg.HideClosedAfter)
+		log.Printf("orgtd starting: dir=%q (from %s) editor=%q url_formatter=%q url_formatter_prefixes=%v format_links_url_formatter=%q agenda_days=%d snippets_days=%d inbox_file=%q calendar_file=%q meeting_tags_file=%q outline_ignore_files=%v scratch_dir=%q hide_closed_after=%s",
+			cfg.OrgDir, orgDirSource(orgDirLayer, path), cfg.Editor, cfg.URLFormatter, cfg.URLFormatterPrefixes, cfg.FormatLinksURLFormatter, cfg.AgendaWindowDays, cfg.SnippetsWindowDays, cfg.InboxFile, cfg.CalendarFile, cfg.MeetingTagsFile, cfg.OutlineIgnoreFiles, cfg.ScratchDir, cfg.HideClosedAfter)
 	} else {
 		log.SetOutput(io.Discard)
 	}
@@ -79,12 +79,15 @@ func main() {
 	// lock, which the OS drops when the process exits, however it exits.
 	kw := cfg.OrgKeywords()
 	store, err := gitstore.Open(cfg.OrgDir, cfg.MainBranch, cfg.OutlineIgnoreFiles, kw)
-	if errors.Is(err, gitstore.ErrNotRepo) {
-		fmt.Fprintf(os.Stderr, "orgtd: %s must be the root of a git repository, since orgtd saves by committing to it.\nTo start one: git -C %s init -b %s\n", cfg.OrgDir, cfg.OrgDir, cfg.MainBranch)
-		os.Exit(1)
-	}
 	if err != nil {
+		log.Printf("opening the org directory: %v", err)
 		fmt.Fprintf(os.Stderr, "orgtd: %v\n", err)
+		if errors.Is(err, gitstore.ErrNotRepo) {
+			fmt.Fprintf(os.Stderr, "The org directory (from %s) must be the root of a git repository, since orgtd saves by committing to it.\n", orgDirSource(orgDirLayer, path))
+		}
+		if errors.Is(err, gitstore.ErrNoGitDir) {
+			fmt.Fprintf(os.Stderr, "To start one: git -C %s init -b %s\n", cfg.OrgDir, cfg.MainBranch)
+		}
 		os.Exit(1)
 	}
 	defer store.Close()
