@@ -68,7 +68,10 @@ func TestRunRefusesWhenSaveFails(t *testing.T) {
 	m, path := diskChangeFixture(t)
 	m.cfg.Commands = []config.CommandConfig{{Name: "vcs", Command: "true"}}
 
-	cmd := m.startRun("vcs")
+	if cmd := m.startRun("vcs"); cmd != nil || m.mode != confirmMode {
+		t.Fatalf("startRun didn't ask before saving; mode = %v", m.mode)
+	}
+	m, cmd := sendKeyCmd(m, "y")
 
 	if cmd != nil {
 		t.Errorf("startRun launched despite a conflict")
@@ -97,12 +100,115 @@ func TestRunSavesBeforeLaunching(t *testing.T) {
 	m.cursor = findRow(t, m, "Old title")
 	m = setStatus(m, "n")
 
-	if cmd := m.startRun("vcs"); cmd == nil {
-		t.Fatalf("startRun returned no command; message = %q", m.message)
+	if cmd := m.startRun("vcs"); cmd != nil {
+		t.Fatalf("startRun launched before asking about the unsaved edit")
+	}
+	if m.mode != confirmMode || m.confirmMessage != "Save todo.org and run vcs? [y/N]" {
+		t.Fatalf("mode = %v, prompt = %q; want a prompt naming the file and the command", m.mode, m.confirmMessage)
+	}
+	if got := readFile(t, path); strings.Contains(got, "NEXT Old title") {
+		t.Errorf("disk = %q, want nothing saved until the prompt is answered", got)
 	}
 
+	m, cmd := sendKeyCmd(m, "y")
+
+	if cmd == nil {
+		t.Fatalf("accepting the prompt launched nothing; message = %q", m.message)
+	}
+	if m.mode != normalMode || m.pendingRun != "" {
+		t.Errorf("mode = %v, pendingRun = %q after y; want normal mode, nothing pending", m.mode, m.pendingRun)
+	}
 	if got := readFile(t, path); !strings.Contains(got, "NEXT Old title") {
 		t.Errorf("disk = %q, want the unsaved edit written before launch", got)
+	}
+}
+
+func TestRunDeclinedSavesAndRunsNothing(t *testing.T) {
+	m, dir := contextFixture(t, false)
+	m.cursor = findRow(t, m, "Review budget")
+	m = setStatus(m, "n")
+	m = sendKey(m, ":")
+	for _, r := range "run dump" {
+		m = sendKey(m, string(r))
+	}
+	m = sendKey(m, "enter")
+	if m.mode != confirmMode {
+		t.Fatalf("mode = %v after :run with an unsaved edit, want confirmMode", m.mode)
+	}
+
+	m, cmd := sendKeyCmd(m, "n")
+
+	if cmd != nil {
+		t.Errorf("declining the prompt launched the command anyway")
+	}
+	if m.mode != normalMode || m.pendingRun != "" {
+		t.Errorf("mode = %v, pendingRun = %q after n; want normal mode, nothing pending", m.mode, m.pendingRun)
+	}
+	if got := readFile(t, dir+"/work.org"); strings.Contains(got, "NEXT Review budget") {
+		t.Errorf("disk = %q, want the edit left unsaved", got)
+	}
+	if !m.unsaved(m.ws.Files[0]) {
+		t.Errorf("work.org no longer counts as unsaved after declining")
+	}
+}
+
+func TestRunWithNothingUnsavedDoesNotAsk(t *testing.T) {
+	m, _ := contextFixture(t, false)
+
+	cmd := m.startRun("dump")
+
+	if cmd == nil || m.mode == confirmMode {
+		t.Errorf("startRun asked (mode %v) or launched nothing with no unsaved changes; message = %q", m.mode, m.message)
+	}
+}
+
+func TestRunUnknownCommandDoesNotAsk(t *testing.T) {
+	m, _ := diskChangeFixture(t)
+	m.cfg.Commands = []config.CommandConfig{{Name: "vcs", Command: "true"}}
+
+	m.startRun("nope")
+
+	if m.mode == confirmMode {
+		t.Errorf("startRun asked to save for a command that doesn't exist")
+	}
+}
+
+func TestRunKeepsVisualSelectionWhileAsking(t *testing.T) {
+	m, dir := contextFixture(t, true)
+	m.cursor = findRow(t, m, "Review budget")
+	m = setStatus(m, "n")
+	m.cursor = findRow(t, m, "Write report")
+	m = sendKey(m, "V")
+	m = sendKey(m, "j")
+	m = sendKey(m, ":")
+	m.commandInput = "run dump"
+	m = sendKey(m, "enter")
+	if m.mode != confirmMode || len(m.commandSelection) != 2 {
+		t.Fatalf("mode = %v, selection = %d entries; want confirmMode still holding both", m.mode, len(m.commandSelection))
+	}
+
+	// What accepting does (launchRun), minus the terminal handover.
+	m.mode = normalMode
+	m = runDump(t, m, m.pendingRun)
+
+	if env := readEnv(t, dir); env["ORGTD_COUNT"] != "2" {
+		t.Errorf("env = %v, want both selected entries passed after the prompt", env)
+	}
+}
+
+func TestRunDeclinedDropsVisualSelection(t *testing.T) {
+	m, _ := contextFixture(t, true)
+	m.cursor = findRow(t, m, "Review budget")
+	m = setStatus(m, "n")
+	m = sendKey(m, "V")
+	m = sendKey(m, ":")
+	m.commandInput = "run dump"
+	m = sendKey(m, "enter")
+
+	m = sendKey(m, "n")
+
+	if m.commandSelection != nil {
+		t.Error("selection kept after declining :run, so a later :run from normal mode would reuse it")
 	}
 }
 

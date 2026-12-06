@@ -393,7 +393,10 @@ command's own arguments, so `:run sync --dry-run` runs
 `~/bin/org-sync --quiet --dry-run`. `<Tab>` completes the name, and
 `:run` alone lists the configured ones. Each run:
 
-1. Saves every file with unsaved changes, as `:w` does. If the save
+1. Saves every file with unsaved changes, as `:w` does — after asking
+   first, naming the files (`Save todo.org, inbox.org and run vcs?
+   [y/N]`); with nothing unsaved it doesn't ask. `y` saves and goes on;
+   anything else leaves your edits unsaved and runs nothing. If the save
    doesn't go through — it conflicts, say (see Conflicts, above) —
    nothing is launched, so the program never sees a state that doesn't
    match what orgtd is showing.
@@ -1306,7 +1309,7 @@ History doesn't persist between sessions.
 | `:next` / `:prev` | Only while `:review` is on: manually step to the next/previous pending (not `DONE`/`CANCELLED`) inbox item |
 | `:format-links` | Find every entry with a bare URL not already an org-mode link, and reformat them all via `format_links_url_formatter` (or `url_formatter`, if that's unset — see above) in the background. Skips `calendar_file` (`calendar.org` by default) — it's rewritten wholesale by `:sync-calendar`, so formatting a bare URL there would just be redone, or lost, on the next sync. Affected entries lock — shown with a `◆` in the gutter and rendered faint/dimmed — uneditable, undeletable, and excluded from bulk operations — until their batch finishes; the rest of the app stays fully usable in the meantime |
 | `:sync-calendar` / `:sync-calendar!` | Sync Google Calendar into `calendar_file` in the background — see Calendar sync, below. The bang variant discards any cached Google sign-in first, forcing the consent flow to run again |
-| `:run <name> [args...]` | Save every file with unsaved changes, run the `[[commands]]` entry called `<name>` (with `args` appended) in `--dir` with the terminal handed over, and reload every file it changed — see Running your own commands, above. `<Tab>` completes `<name>`; `:run` alone lists the configured commands |
+| `:run <name> [args...]` | Save every file with unsaved changes (asking first), run the `[[commands]]` entry called `<name>` (with `args` appended) in `--dir` with the terminal handed over, and reload every file it changed — see Running your own commands, above. `<Tab>` completes `<name>`; `:run` alone lists the configured commands |
 | `:delmarks <letters>` / `:delmarks!` | See Marks, above |
 | `:registers` / `:reg` | Toggle showing the registers' contents in the info buffer (off by default; see Registers, above). `%` is shown while `:review` is on either way |
 | `:clear-registers` | Clear the paste register (see above) — `p`/`P` have nothing to paste until the next `dd`/`<N>dd`/visual-mode `d`/`y`/`yy` |

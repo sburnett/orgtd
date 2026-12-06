@@ -60,9 +60,35 @@ func (m *Model) completeRunArg(partial string) []string {
 // startRun runs ":run <name> [args...]": save every file with unsaved
 // changes, hand the terminal to the [[commands]] entry called name
 // (gitui, jjui, a sync script, ...) running in the org directory, then,
-// once it exits, reload whatever it changed on disk (see finishRun). See
-// prepareRun for everything up to the launch.
+// once it exits, reload whatever it changed on disk (see finishRun). With
+// unsaved changes it first asks, in confirmMode, before saving them;
+// declining runs nothing (see updateConfirmMode). See prepareRun for
+// everything up to the launch.
 func (m *Model) startRun(line string) tea.Cmd {
+	name, _, _, ok := m.lookupRun(line)
+	if !ok {
+		m.commandSelection = nil
+		return nil
+	}
+	var unsaved []string
+	for _, f := range m.ws.Files {
+		if m.unsaved(f) {
+			unsaved = append(unsaved, m.relPath(f))
+		}
+	}
+	if len(unsaved) == 0 {
+		return m.launchRun(line)
+	}
+	// commandSelection is kept for the launch, should the user accept.
+	m.mode = confirmMode
+	m.pendingRun = line
+	m.confirmMessage = fmt.Sprintf("Save %s and run %s? [y/N]", strings.Join(unsaved, ", "), name)
+	return nil
+}
+
+// launchRun saves, then launches the command: startRun once there's
+// nothing left to ask.
+func (m *Model) launchRun(line string) tea.Cmd {
 	name, cmd, contextFile, ok := m.prepareRun(line)
 	if !ok {
 		return nil
@@ -72,7 +98,33 @@ func (m *Model) startRun(line string) tea.Cmd {
 	})
 }
 
-// prepareRun does all of startRun but the launch, returning the command
+// lookupRun splits a ":run" line into the command's name and the
+// arguments after it, and finds its [[commands]] entry. It refuses (ok
+// false, with m.message saying why) if there's no name, no such command,
+// or the command is empty — all before anything is saved or asked.
+func (m *Model) lookupRun(line string) (name, args string, c *config.CommandConfig, ok bool) {
+	name, args, _ = strings.Cut(strings.TrimSpace(line), " ")
+	available := "none configured — add a [[commands]] table to the config file"
+	if names := m.customCommandNames(); len(names) > 0 {
+		available = "available: " + strings.Join(names, ", ")
+	}
+	if name == "" {
+		m.message = "Usage: :run <name> [args...] (" + available + ")"
+		return name, args, nil, false
+	}
+	c = m.customCommand(name)
+	if c == nil {
+		m.message = fmt.Sprintf("No command named %q (%s)", name, available)
+		return name, args, nil, false
+	}
+	if len(extprog.ParseCommand(c.Command)) == 0 {
+		m.message = fmt.Sprintf("Command %q is empty", name)
+		return name, args, nil, false
+	}
+	return name, args, c, true
+}
+
+// prepareRun does all of startRun but the asking and the launch, returning the command
 // to run, ready to start, and the $ORGTD_CONTEXT file it was given ("" if
 // none), which the caller removes once it exits. It refuses (ok false,
 // with m.message saying why) if no such command is configured or if the
@@ -85,25 +137,11 @@ func (m *Model) startRun(line string) tea.Cmd {
 func (m *Model) prepareRun(line string) (name string, cmd *exec.Cmd, contextFile string, ok bool) {
 	targets := m.runTargets()
 	m.commandSelection = nil
-	name, args, _ := strings.Cut(strings.TrimSpace(line), " ")
-	available := "none configured — add a [[commands]] table to the config file"
-	if names := m.customCommandNames(); len(names) > 0 {
-		available = "available: " + strings.Join(names, ", ")
-	}
-	if name == "" {
-		m.message = "Usage: :run <name> [args...] (" + available + ")"
-		return name, nil, "", false
-	}
-	c := m.customCommand(name)
-	if c == nil {
-		m.message = fmt.Sprintf("No command named %q (%s)", name, available)
+	name, args, c, ok := m.lookupRun(line)
+	if !ok {
 		return name, nil, "", false
 	}
 	fields := extprog.ParseCommand(c.Command)
-	if len(fields) == 0 {
-		m.message = fmt.Sprintf("Command %q is empty", name)
-		return name, nil, "", false
-	}
 	// The save can replace a file's headlines — merging in another
 	// instance's changes, or reloading a file the branch changed — so
 	// the targets are found again afterwards by where they sit.

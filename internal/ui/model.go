@@ -184,6 +184,7 @@ type Model struct {
 
 	confirmMessage  string    // prompt shown in confirmMode
 	pendingFileEdit *org.File // the file to open in $EDITOR if confirmMode's prompt is accepted ("y")
+	pendingRun      string    // the ":run" line (name and args) to save and run if it's accepted, "" if none
 
 	// cfg is every user setting, fully resolved (flags, config file and
 	// defaults already merged — see internal/config and cmd/orgtd): which
@@ -431,16 +432,23 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) updateConfirmMode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	accepted := msg.Type == tea.KeyRunes && (string(msg.Runes) == "y" || string(msg.Runes) == "Y")
 
-	pendingFileEdit := m.pendingFileEdit
+	pendingFileEdit, pendingRun := m.pendingFileEdit, m.pendingRun
 	m.mode = normalMode
 	m.confirmMessage = ""
 	m.pendingFileEdit = nil
+	m.pendingRun = ""
 
 	if !accepted {
+		// A declined :run drops the visual selection it was typed from,
+		// as a run that went ahead would.
+		m.commandSelection = nil
 		return m, nil
 	}
 	if pendingFileEdit != nil {
 		return m, m.startEditFile(pendingFileEdit)
+	}
+	if pendingRun != "" {
+		return m, m.launchRun(pendingRun)
 	}
 	return m, nil
 }
