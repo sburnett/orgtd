@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/sburnett/orgtd/internal/config"
 	"github.com/sburnett/orgtd/internal/org"
 )
 
@@ -399,5 +400,46 @@ func TestRenderTitleForDisplayMakesWebLinksClickable(t *testing.T) {
 	}
 	if strings.Count(got, "\x1b]8;id=") != 1 {
 		t.Errorf("an id: link was made a hyperlink too: %q", got)
+	}
+}
+
+func TestHyperlinkTargetPrependsHTTPToShortlinks(t *testing.T) {
+	prefixes := []string{"go/", "bit.ly/"}
+	for _, tc := range []struct {
+		url, want string
+		ok        bool
+	}{
+		{"https://example.com", "https://example.com", true},
+		{"go/foo", "http://go/foo", true},
+		{"bit.ly/xyz", "http://bit.ly/xyz", true},
+		{"go/", "", false},              // the prefix alone points nowhere
+		{"embargo/foo", "", false},      // only at the start
+		{"example.com/page", "", false}, // no scheme, but not a configured prefix
+		{"id:abc", "", false},
+		{"*Heading", "", false},
+	} {
+		got, ok := hyperlinkTarget(tc.url, prefixes)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("hyperlinkTarget(%q) = %q, %v; want %q, %v", tc.url, got, ok, tc.want, tc.ok)
+		}
+	}
+	if _, ok := hyperlinkTarget("go/foo", nil); ok {
+		t.Errorf("go/foo was hyperlinked with no prefixes configured")
+	}
+}
+
+func TestRenderTitleForDisplayHyperlinksShortlinkButShowsItBare(t *testing.T) {
+	m := Model{cfg: config.Config{URLFormatterPrefixes: []string{"go/"}}}
+	got := sanitizeTerminal(m.renderTitleForDisplay("See [[go/foo]]", lipgloss.NewStyle(), ""))
+	open := "\x1b]8;id=" + hyperlinkNonce + "-" + hyperlinkID("http://go/foo") + ";http://go/foo\x1b\\"
+	if !strings.Contains(got, open) {
+		t.Fatalf("no OSC 8 hyperlink to http://go/foo in %q", got)
+	}
+	if plain := stripANSI(got); plain != "See go/foo" {
+		t.Errorf("displayed text = %q, want %q", plain, "See go/foo")
+	}
+	h := &org.Headline{Title: "See [[go/foo]]"}
+	if links := linksInEntry(h); len(links) != 1 || links[0] != "go/foo" {
+		t.Errorf("linksInEntry = %v, want [go/foo]", links)
 	}
 }

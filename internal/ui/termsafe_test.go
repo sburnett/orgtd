@@ -18,7 +18,7 @@ func TestSanitizeTerminal(t *testing.T) {
 		{"osc8 hyperlink", "\x1b]8;;https://evil.example\x07x\x1b]8;;\x07", "x\x1b]8;;\x07"},
 		{"osc8 with a guessed id", "\x1b]8;id=orgtd00-1;https://evil.example\x1b\\x", "x"},
 		{"osc8 with orgtd's id but a control in the url", "\x1b]8;id=" + hyperlinkNonce + "-1;https://e.example/\x7f\x1b\\x", "x"},
-		{"orgtd's own osc8 kept", hyperlink("https://e.example/a b", "x"), "\x1b]8;id=" + hyperlinkNonce + "-" + hyperlinkID("https://e.example/a b") + ";https://e.example/a%20b\x1b\\x\x1b]8;;\x1b\\"},
+		{"orgtd's own osc8 kept", hyperlink("https://e.example/a b", "x", nil), "\x1b]8;id=" + hyperlinkNonce + "-" + hyperlinkID("https://e.example/a b") + ";https://e.example/a%20b\x1b\\x\x1b]8;;\x1b\\"},
 		{"unterminated osc", "a\x1b]0;rest", "a"},
 		{"dcs", "a\x1bP$q m\x1b\\b", "ab"},
 		{"device status query", "a\x1b[6nb", "ab"},

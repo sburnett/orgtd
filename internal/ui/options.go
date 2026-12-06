@@ -79,9 +79,10 @@ func WithFormatLinksURLFormatter(cmd string) Option {
 // recognizes beyond the built-in http:// and https:// — e.g. "bit.ly/"
 // for a shortlink service, or "go/" for an internal go-link convention.
 // Each is matched only at a word boundary (see extprog.BareURLRegexp), so
-// a short prefix like "go/" doesn't also match mid-word. Has no effect
-// unless WithURLFormatter is also set, since there'd be nothing to
-// format a bare URL into otherwise.
+// a short prefix like "go/" doesn't also match mid-word. Formatting bare
+// URLs needs WithURLFormatter too, but an org link to one of these is
+// made a terminal hyperlink (to "http://" plus the link) either way —
+// see hyperlinkTarget.
 func WithURLFormatterPrefixes(prefixes []string) Option {
 	return func(m *Model) { m.cfg.URLFormatterPrefixes = prefixes }
 }

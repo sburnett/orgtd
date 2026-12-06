@@ -32,15 +32,16 @@ var hyperlinkSchemes = []string{"http://", "https://", "mailto:"}
 // which terminals that support it (iTerm2, kitty, WezTerm, Ghostty,
 // recent VTE ones) open on a click (cmd-click, in iTerm2), while others
 // ignore it and show text as is. text is returned unchanged if url isn't
-// one of hyperlinkSchemes.
+// one of hyperlinkSchemes or a shortlink (see hyperlinkTarget).
 //
 // The id parameter is hyperlinkNonce plus a hash of url, so every piece
 // of one link — a title that wraps onto two rows, say — highlights
 // together on hover, and sanitizeTerminal recognizes it as orgtd's.
 // Bytes the escape sequence can't carry (spaces, controls, non-ASCII)
 // are percent-encoded.
-func hyperlink(url, text string) string {
-	if !hyperlinkable(url) {
+func hyperlink(url, text string, shortlinkPrefixes []string) string {
+	url, ok := hyperlinkTarget(url, shortlinkPrefixes)
+	if !ok {
 		return text
 	}
 	return "\x1b]8;id=" + hyperlinkNonce + "-" + hyperlinkID(url) + ";" +
@@ -52,6 +53,25 @@ func hyperlinkID(url string) string {
 	h := fnv.New32a()
 	h.Write([]byte(url))
 	return strconv.FormatUint(uint64(h.Sum32()), 16)
+}
+
+// hyperlinkTarget is the URL hyperlink points a terminal at for an org
+// link to url, and whether there is one. A URL with one of
+// hyperlinkSchemes is used as is. One starting with a shortlink prefix
+// (the url_formatter_prefixes setting, e.g. "go/") gets "http://" in
+// front, since a terminal can't open "go/foo" but can open
+// "http://go/foo". Only the hyperlink gets the scheme: the link's text,
+// the Links view and the org file keep url as written.
+func hyperlinkTarget(url string, shortlinkPrefixes []string) (string, bool) {
+	if hyperlinkable(url) {
+		return url, true
+	}
+	for _, p := range shortlinkPrefixes {
+		if p != "" && strings.HasPrefix(url, p) && len(url) > len(p) {
+			return "http://" + url, true
+		}
+	}
+	return "", false
 }
 
 func hyperlinkable(url string) bool {

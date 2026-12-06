@@ -58,7 +58,7 @@ func (m Model) renderTitleSpans(title string, base lipgloss.Style, render func(p
 		if start > last {
 			b.WriteString(render(title[last:start], last, start, base, false))
 		}
-		b.WriteString(hyperlink(url, render(display, start, end, linkStyle, true)))
+		b.WriteString(hyperlink(url, render(display, start, end, linkStyle, true), m.cfg.URLFormatterPrefixes))
 		last = end
 	}
 	if last < len(title) {

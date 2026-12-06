@@ -38,7 +38,7 @@ orgtd --dir ~/org
 |---|---|---|---|
 | `--dir` | `org_dir` | `$ORGTD_DIR`, then `org_dir`, then `~/org` | Directory containing `.org` files (loaded non-recursively) |
 | `--url-formatter` | `url_formatter` | *(disabled)* | External program invoked as `<prog> <url>` to convert a bare URL typed while editing into an org-mode link (its stdout replaces the URL). May include extra arguments, e.g. `myformatter --template "a template"` — split shell-style (a double- or single-quoted argument can contain spaces), and a leading `~` in any word is expanded, same as typing it in a shell. Also used by `:format-links` (see below) unless `--format-links-url-formatter` overrides it |
-| `--url-formatter-prefixes` | `url_formatter_prefixes` | *(none)* | Extra bare-URL prefixes recognized beyond `http://`/`https://`, e.g. `bit.ly/` or `go/` for shortlinks — comma-separated on the flag, a TOML array in the config file. Each is only matched at a word boundary, so `go/` won't match inside `embargo/foo` |
+| `--url-formatter-prefixes` | `url_formatter_prefixes` | *(none)* | Extra bare-URL prefixes recognized beyond `http://`/`https://`, e.g. `bit.ly/` or `go/` for shortlinks — comma-separated on the flag, a TOML array in the config file. Each is only matched at a word boundary, so `go/` won't match inside `embargo/foo`. A link to one is also clickable in the outline, as `http://` plus the link (see Links, under Views) |
 | `--format-links-url-formatter` | `format_links_url_formatter` | *(same as `url_formatter`)* | External program `:format-links` (see below) invokes in batch mode — called with no trailing URL argument, it should instead read URLs one per line from stdin and print the same number of formatted lines to stdout. Configured separately from `url_formatter` since a batch-capable command may differ from (or take different arguments than) whatever handles a single URL while editing |
 | `--agenda-days` | `agenda_window_days` | `14` | How many days ahead the agenda view's "Upcoming" section covers |
 | `--snippets-days` | `snippets_window_days` | `7` | How many days, today included, the `:snippets` view looks back over |
@@ -791,8 +791,11 @@ from shifting position any more than it has to:
   `https://` or `mailto:` URL, that text is also a terminal hyperlink
   (OSC 8): in a terminal that supports them (iTerm2, kitty, WezTerm,
   Ghostty, and others) it opens on a click — cmd-click in iTerm2.
-  Terminals without support show the same underlined text. Any other
-  link (`id:`, `file:`, a heading search) stays plain underlined text.
+  Terminals without support show the same underlined text. A link to a
+  shortlink starting with one of your `url_formatter_prefixes` (say
+  `[[go/foo]]`) is a hyperlink too, to `http://go/foo`; it's still shown,
+  and listed under Links, as `go/foo`. Any other link (`id:`, `file:`, a
+  heading search) stays plain underlined text.
   orgtd strips escape sequences from org text before drawing it, so a
   file can't plant a hyperlink of its own. Only orgtd's links get through.
 - **Meeting** — one line per calendar meeting the current entry is
