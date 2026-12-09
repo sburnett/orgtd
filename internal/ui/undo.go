@@ -520,6 +520,16 @@ func (m *Model) spliceReplace(oldSet, newSet []*org.Headline) {
 	if f, parent, idx := m.ws.Locate(first); idx >= 0 {
 		org.Siblings{File: f, Parent: parent}.Splice(idx, len(oldSet), newSet)
 	}
+	// oldSet and newSet can share children: an `i` edit hands the edited
+	// entry the original's children (see editor.go), so undoing it puts
+	// the original back over the same children. Point them at whichever
+	// entry is in the tree now, or they keep naming one that isn't, and
+	// dd or << on them acts on that detached copy, silently.
+	for _, n := range newSet {
+		for _, c := range n.Children {
+			c.Parent = n
+		}
+	}
 }
 
 // pushUndo performs a new edit: it discards any redo tail, applies the

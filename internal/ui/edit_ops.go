@@ -206,6 +206,31 @@ func (m *Model) filterImmutable(headlines []*org.Headline) (kept []*org.Headline
 	return kept, skipped
 }
 
+// lostEntryMessage is what a structural edit says when the entry under
+// the cursor isn't where its own Parent chain says it is — the tree has
+// gone inconsistent, which is a bug, but saying so beats editing a
+// detached copy that nothing shows. Restarting (or :e! on the file)
+// re-parses it.
+const lostEntryMessage = "Can't find this entry in its file (a bug) — :w, then :e! to reload it"
+
+// refuseIfDetached reports (with lostEntryMessage) whether h or any of
+// its ancestors is missing from the list its Parent says holds it. Such
+// an h can still be Located — in a detached parent's Children — so dd,
+// << or >> would quietly edit that copy instead of the tree on screen.
+func (m *Model) refuseIfDetached(h *org.Headline) bool {
+	f := m.ws.FileOf(h)
+	for x := h; f != nil && x != nil; x = x.Parent {
+		if (org.Siblings{File: f, Parent: x.Parent}).IndexOf(x) < 0 {
+			f = nil
+		}
+	}
+	if f == nil {
+		m.message = lostEntryMessage
+		return true
+	}
+	return false
+}
+
 // deleteHeadline removes the current headline and its whole subtree
 // ("dd"), storing a copy in the register so it can be pasted back with
 // p/P. A no-op on file rows, or on an entry locked by :format-links.
@@ -219,10 +244,10 @@ func (m *Model) deleteHeadline() {
 	if h == nil || m.refuseIfImmutable(h) {
 		return
 	}
-	f, parent, idx := m.ws.Locate(h)
-	if idx < 0 {
+	if m.refuseIfDetached(h) {
 		return
 	}
+	f, parent, idx := m.ws.Locate(h)
 	m.storeRegister([]*org.Headline{h}, true)
 	m.pushUndoKeepingCursor(&deleteAction{spliceAction{f: f, parent: parent, index: idx, headlines: []*org.Headline{h}, inTree: true}})
 
@@ -311,6 +336,9 @@ func (m *Model) demoteHeadline() {
 	if h == nil || m.refuseIfImmutable(h) {
 		return
 	}
+	if m.refuseIfDetached(h) {
+		return
+	}
 	f, parent, idx := m.ws.Locate(h)
 	siblings := org.Siblings{File: f, Parent: parent}.List()
 	var prevSibling *org.Headline
@@ -348,6 +376,9 @@ func (m *Model) promoteHeadline() {
 	}
 	if h.Parent == nil {
 		m.message = "Cannot promote: already at the top level"
+		return
+	}
+	if m.refuseIfDetached(h) {
 		return
 	}
 	f, parent, idx := m.ws.Locate(h)
