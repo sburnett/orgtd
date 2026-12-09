@@ -227,3 +227,72 @@ func TestHideAppliesToAnyKeywordWithClosedStamp(t *testing.T) {
 		t.Error("an entry with no CLOSED stamp should stay visible")
 	}
 }
+
+// ">>" nests the entry under the previous sibling shown on screen,
+// skipping any hidden stale DONE siblings between them, so the entry
+// isn't buried in a subtree that isn't drawn.
+func TestDemoteSkipsHiddenStaleClosedSiblings(t *testing.T) {
+	now := time.Now()
+	orgText := fmt.Sprintf(`* TODO Visible parent
+** Existing child
+* DONE Old finished task
+  CLOSED: [%s]
+* DONE Another old task
+  CLOSED: [%s]
+* TODO Entry to demote
+* TODO After
+`, closedTS(now.Add(-48*time.Hour)), closedTS(now.Add(-48*time.Hour)))
+	ws := agendaFixture(t, orgText)
+	m := New(ws, WithHideClosedAfter(24*time.Hour))
+	m.cursor = findRow(t, m, "Entry to demote")
+	h := m.currentHeadline()
+	f, oldParent, oldIdx := m.ws.Locate(h)
+
+	m = sendKey(m, ">")
+	m = sendKey(m, ">")
+
+	if h.Parent == nil || h.Parent.Title != "Visible parent" {
+		t.Fatalf("parent after demote = %v, want 'Visible parent'", h.Parent)
+	}
+	if h.Level != 2 {
+		t.Errorf("level after demote = %d, want 2", h.Level)
+	}
+	if kids := h.Parent.Children; kids[len(kids)-1] != h {
+		t.Errorf("demoted entry is not the last child of its new parent")
+	}
+	if rowIndex(m, "Entry to demote") < 0 {
+		t.Errorf("demoted entry disappeared from the outline")
+	}
+	if got := m.currentHeadline(); got != h {
+		t.Errorf("cursor on %v after demote, want the demoted entry", got)
+	}
+
+	m = sendKey(m, "u")
+	if f2, p, idx := m.ws.Locate(h); f2 != f || p != oldParent || idx != oldIdx || h.Level != 1 {
+		t.Errorf("undo didn't restore original position: parent=%v idx=%d level=%d", p, idx, h.Level)
+	}
+}
+
+// With every previous sibling hidden, ">>" refuses rather than nest the
+// entry under one of them.
+func TestDemoteRefusedWhenOnlyHiddenPreviousSiblings(t *testing.T) {
+	now := time.Now()
+	orgText := fmt.Sprintf(`* DONE Old finished task
+  CLOSED: [%s]
+* TODO Entry to demote
+`, closedTS(now.Add(-48*time.Hour)))
+	ws := agendaFixture(t, orgText)
+	m := New(ws, WithHideClosedAfter(24*time.Hour))
+	m.cursor = findRow(t, m, "Entry to demote")
+	h := m.currentHeadline()
+
+	m = sendKey(m, ">")
+	m = sendKey(m, ">")
+
+	if h.Parent != nil || h.Level != 1 {
+		t.Errorf("demote nested the entry under a hidden sibling: parent=%v level=%d", h.Parent, h.Level)
+	}
+	if m.message == "" {
+		t.Errorf("expected a message explaining why demote was refused")
+	}
+}

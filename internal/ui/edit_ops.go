@@ -298,22 +298,32 @@ func (m *Model) pasteHeadline(before bool) {
 
 // demoteHeadline (">>") nests the current headline (and its whole
 // subtree) one level deeper, making it the last child of its previous
-// sibling — matching org-mode's own demote-subtree behavior, which is
-// also the only way to increase Level while keeping Parent consistent
-// with it. A no-op (with a status-line message) if there's no previous
-// sibling to nest under, since there's nothing sensible to reparent
-// onto.
+// visible sibling — matching org-mode's own demote-subtree behavior,
+// which is also the only way to increase Level while keeping Parent
+// consistent with it. Siblings hidden as stale DONE (see
+// hiddenAsStaleDone) are skipped: nesting under one would bury the
+// entry in a subtree the outline doesn't draw, so it would seem to
+// vanish. Skipping them moves the entry up in the file, ahead of those
+// hidden siblings. A no-op (with a status-line message) if there's no
+// visible previous sibling to nest under.
 func (m *Model) demoteHeadline() {
 	h := m.currentHeadline()
 	if h == nil || m.refuseIfImmutable(h) {
 		return
 	}
 	f, parent, idx := m.ws.Locate(h)
-	if idx <= 0 {
+	siblings := org.Siblings{File: f, Parent: parent}.List()
+	var prevSibling *org.Headline
+	for i := idx - 1; i >= 0; i-- {
+		if !m.hiddenAsStaleDone(siblings[i]) {
+			prevSibling = siblings[i]
+			break
+		}
+	}
+	if prevSibling == nil {
 		m.message = "Cannot demote: no previous sibling to nest under"
 		return
 	}
-	prevSibling := org.Siblings{File: f, Parent: parent}.List()[idx-1]
 
 	// Unfold the new parent so the demoted entry stays visible.
 	delete(m.collapsed, prevSibling)
