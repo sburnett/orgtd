@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -19,7 +20,9 @@ import (
 // is first added to the workspace: loaded from disk if something outside
 // orgtd created it, or else as a new, empty file that exists only in
 // memory until ":w" — like vim, nothing touches disk until it's saved,
-// and a new file left unedited is never written. arg is relative to the org
+// and a new file left unedited is never written, nor kept: once the cursor
+// leaves it, it's dropped again (see dropUntouchedNewFiles), so a mistyped
+// name leaves nothing behind. arg is relative to the org
 // directory — "notes", "notes.org" and "reference/wifi" are all fine; the
 // ".org" extension is added if missing, and nothing outside the org
 // directory and its reference/ subdirectory is accepted, since no other
@@ -66,8 +69,59 @@ func (m *Model) editFile(arg string) {
 		m.focusFile(f)
 	}
 	if created {
+		if m.openedNew == nil {
+			m.openedNew = make(map[*org.File]bool)
+		}
+		m.openedNew[f] = true
 		m.message = fmt.Sprintf("%q [New]", rel)
 	}
+}
+
+// dropUntouchedNewFiles takes out of the workspace every file ":edit"
+// created that is still as it was opened — not saved, no entries, no
+// preamble, and nothing in the undo history, applied or undone — once no
+// window's cursor is on its header row. So ":e" with a mistyped name
+// leaves nothing in the outline once you move on. It runs after every
+// update, but only in normal mode: insert mode and prompts may be in the
+// middle of adding the file's first entry.
+func (m *Model) dropUntouchedNewFiles() {
+	if len(m.openedNew) == 0 || m.mode != normalMode {
+		return
+	}
+	var dropped bool
+	for f := range m.openedNew {
+		if !f.New || m.loadedFile(f.Path) != f {
+			delete(m.openedNew, f) // saved, or replaced by a reload
+			continue
+		}
+		if len(f.Headlines) > 0 || len(f.Preamble) > 0 || m.history.hasFile(f) || m.windowOnFile(f) {
+			continue
+		}
+		m.ws.Files = slices.DeleteFunc(m.ws.Files, func(g *org.File) bool { return g == f })
+		m.clearRefsForFile(f)
+		delete(m.openedNew, f)
+		dropped = true
+	}
+	if dropped {
+		m.invalidateMeetingIndex()
+		m.rebuildKeepingCursor()
+	}
+}
+
+// windowOnFile reports whether any window's cursor is on f's header row.
+func (m *Model) windowOnFile(f *org.File) bool {
+	onFile := func(w *window) bool {
+		return w.cursor >= 0 && w.cursor < len(w.rows) && w.rows[w.cursor].file == f
+	}
+	if onFile(&m.window) {
+		return true
+	}
+	for _, p := range m.panes() {
+		if p.leaf != m.activeWin && onFile(&p.leaf.win) {
+			return true
+		}
+	}
+	return false
 }
 
 // reloadFile runs ":e!": reload a file from the main branch (see
@@ -102,6 +156,10 @@ func (m *Model) reloadFile(arg string) {
 	if err != nil {
 		m.message = fmt.Sprintf("Could not reload %s: %v", name, err)
 		return
+	}
+	if m.openedNew[f] {
+		// Still unsaved, so emptied again: droppable once more.
+		m.openedNew[newFile] = true
 	}
 	m.rebuildRows()
 	m.focusFile(newFile)

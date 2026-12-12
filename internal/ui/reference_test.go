@@ -327,3 +327,100 @@ func TestEditRejectsPathsOutsideTheScannedDirectories(t *testing.T) {
 		}
 	}
 }
+
+// notesLoaded reports whether notes.org is in the workspace and whether
+// any row of the active window shows it.
+func notesLoaded(m Model) (loaded, shown bool) {
+	f := m.loadedFile(filepath.Join(m.ws.Dir, "notes.org"))
+	for _, r := range m.rows {
+		if r.file != nil && filepath.Base(r.file.Path) == "notes.org" {
+			shown = true
+		}
+	}
+	return f != nil, shown
+}
+
+func TestUntouchedNewFileIsDroppedOnceTheCursorLeavesIt(t *testing.T) {
+	m := editFixture(t)
+	n := len(m.ws.Files)
+	m = runEdit(m, "e notes")
+	if loaded, shown := notesLoaded(m); !loaded || !shown {
+		t.Fatalf("after :e notes: loaded %v, shown %v; want both", loaded, shown)
+	}
+	m = sendKey(sendKey(m, "g"), "g")
+	if loaded, shown := notesLoaded(m); loaded || shown {
+		t.Errorf("after moving off: loaded %v, shown %v; want neither", loaded, shown)
+	}
+	if len(m.ws.Files) != n {
+		t.Errorf("files = %d, want %d", len(m.ws.Files), n)
+	}
+}
+
+func TestUntouchedNewFileIsDroppedByEditingAnother(t *testing.T) {
+	m := editFixture(t)
+	m = runEdit(m, "e notse")
+	m = runEdit(m, "e notes")
+	if m.loadedFile(filepath.Join(m.ws.Dir, "notse.org")) != nil {
+		t.Errorf("the mistyped notse.org is still loaded")
+	}
+	if r := m.rows[m.cursor]; r.kind != rowFile || filepath.Base(r.file.Path) != "notes.org" {
+		t.Errorf("cursor row = %+v, want notes.org's header", r)
+	}
+}
+
+func TestNewFileWithEntriesIsKept(t *testing.T) {
+	m := editFixture(t)
+	m = runEdit(m, "e notes")
+	m = sendKey(m, "o")
+	m = commitTentative(t, m, nil, "Mine\n")
+	m = sendKey(sendKey(m, "g"), "g")
+	if loaded, _ := notesLoaded(m); !loaded {
+		t.Errorf("notes.org with an entry was dropped")
+	}
+}
+
+func TestNewFileEmptiedByUndoIsKeptForRedo(t *testing.T) {
+	m := editFixture(t)
+	m = runEdit(m, "e notes")
+	m = sendKey(m, "o")
+	m = commitTentative(t, m, nil, "Mine\n")
+	m = sendKey(m, "u")
+	m = sendKey(sendKey(m, "g"), "g")
+	if loaded, _ := notesLoaded(m); !loaded {
+		t.Fatalf("notes.org was dropped with its entry still on the redo stack")
+	}
+	m = sendKey(m, "ctrl+r")
+	f := m.loadedFile(filepath.Join(m.ws.Dir, "notes.org"))
+	if f == nil || len(f.Headlines) != 1 {
+		t.Errorf("after redo, notes.org = %+v; want its entry back", f)
+	}
+}
+
+func TestNewFileEmptiedByReloadIsDroppedOnceLeft(t *testing.T) {
+	m := editFixture(t)
+	m = runEdit(m, "e notes")
+	m = sendKey(m, "o")
+	m = commitTentative(t, m, nil, "Mine\n")
+	m = runEdit(m, "e! notes")
+	if loaded, _ := notesLoaded(m); !loaded {
+		t.Fatalf("notes.org dropped while the cursor is still on it")
+	}
+	m = sendKey(sendKey(m, "g"), "g")
+	if loaded, shown := notesLoaded(m); loaded || shown {
+		t.Errorf("after :e! and moving off: loaded %v, shown %v; want neither", loaded, shown)
+	}
+}
+
+func TestUntouchedNewFileIsKeptWhileAnotherWindowIsOnIt(t *testing.T) {
+	m := editFixture(t)
+	m = runEdit(m, "e notes")
+	m = runEdit(m, "split")
+	m = sendKey(sendKey(m, "g"), "g")
+	if loaded, shown := notesLoaded(m); !loaded || !shown {
+		t.Fatalf("with the other window on it: loaded %v, shown %v; want both", loaded, shown)
+	}
+	m = runEdit(m, "only")
+	if loaded, shown := notesLoaded(m); loaded || shown {
+		t.Errorf("after closing that window: loaded %v, shown %v; want neither", loaded, shown)
+	}
+}

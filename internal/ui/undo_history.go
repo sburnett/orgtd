@@ -119,6 +119,17 @@ func (h *undoHistory) forgetFile(f *org.File) {
 	delete(h.savedFork, f)
 }
 
+// hasFile reports whether any action, applied or available to redo, is
+// on f.
+func (h *undoHistory) hasFile(f *org.File) bool {
+	for _, a := range h.actions {
+		if a.file() == f {
+			return true
+		}
+	}
+	return false
+}
+
 // changes reports which files, and which headlines in them, differ from
 // their save points: files whose applied-action count isn't the saved
 // one or whose save point is stranded (see push), and the headlines

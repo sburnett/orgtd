@@ -34,6 +34,10 @@ type Model struct {
 	// undo_history.go).
 	history undoHistory
 
+	// openedNew holds the files ":edit" created in memory (see editFile),
+	// until they're saved or dropped again (see dropUntouchedNewFiles).
+	openedNew map[*org.File]bool
+
 	// window is the active window's own state — its view, rows, cursor
 	// and scroll position, and jump list — embedded so that code reading
 	// m.cursor or m.rows works on whichever window is active. See
@@ -275,6 +279,7 @@ func New(ws *workspace.Workspace, opts ...Option) Model {
 		dirty:          make(map[*org.File]bool),
 		dirtyHeadlines: make(map[*org.Headline]bool),
 		history:        newUndoHistory(),
+		openedNew:      make(map[*org.File]bool),
 		immutable:      make(map[*org.Headline]bool),
 		execLog:        &execlog.Log{},
 		meetings:       &meetingCache{},
@@ -348,6 +353,7 @@ func (m *Model) findMeetingTagsFile() *org.File {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.update(msg)
 	if nm, ok := next.(Model); ok {
+		nm.dropUntouchedNewFiles()
 		nm.keepInsertTargetInView()
 		nm.syncWindows()
 		next = nm
