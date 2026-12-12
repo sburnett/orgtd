@@ -81,7 +81,8 @@ func (m *Model) editFile(arg string) {
 // created that is still as it was opened — not saved, no entries, no
 // preamble, and nothing in the undo history, applied or undone — once no
 // window's cursor is on its header row. So ":e" with a mistyped name
-// leaves nothing in the outline once you move on. It runs after every
+// leaves nothing in the outline once you move on, nor in any jump list
+// (see forgetJumpsTo). It runs after every
 // update, but only in normal mode: insert mode and prompts may be in the
 // middle of adding the file's first entry.
 func (m *Model) dropUntouchedNewFiles() {
@@ -99,6 +100,12 @@ func (m *Model) dropUntouchedNewFiles() {
 		}
 		m.ws.Files = slices.DeleteFunc(m.ws.Files, func(g *org.File) bool { return g == f })
 		m.clearRefsForFile(f)
+		m.window.forgetJumpsTo(f)
+		for _, p := range m.panes() {
+			if p.leaf != m.activeWin {
+				p.leaf.win.forgetJumpsTo(f)
+			}
+		}
 		delete(m.openedNew, f)
 		dropped = true
 	}

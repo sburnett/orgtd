@@ -424,3 +424,20 @@ func TestUntouchedNewFileIsKeptWhileAnotherWindowIsOnIt(t *testing.T) {
 		t.Errorf("after closing that window: loaded %v, shown %v; want neither", loaded, shown)
 	}
 }
+
+func TestJumpBackSkipsADroppedNewFile(t *testing.T) {
+	m := editFixture(t)
+	m = sendKey(m, "G")
+	before := m.rows[m.cursor]
+	m = runEdit(m, "e notse")         // records before
+	m = sendKey(sendKey(m, "g"), "g") // records notse.org, then drops it
+	for _, e := range m.jumpList {
+		if e.file != nil && filepath.Base(e.file.Path) == "notse.org" {
+			t.Fatalf("jump list still holds the dropped notse.org: %+v", m.jumpList)
+		}
+	}
+	m = sendKey(m, "ctrl+o")
+	if got := m.rows[m.cursor]; got.headline != before.headline || got.file != before.file {
+		t.Errorf("ctrl-o landed on %+v, want the position before notse.org, %+v", got, before)
+	}
+}

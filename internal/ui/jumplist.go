@@ -178,6 +178,27 @@ func (m *Model) jumpForward() {
 	m.restoreJumpEntry(m.jumpList[m.jumpPos])
 }
 
+// forgetJumpsTo removes every entry on f from w's jump list, keeping
+// jumpPos on the same place among the rest, as vim does for a wiped
+// buffer: ctrl-o and "gi" then skip straight past where f was, rather
+// than stopping on a position that no longer exists. Entries left
+// side by side as duplicates are merged, so no press lands where it
+// already is.
+func (w *window) forgetJumpsTo(f *org.File) {
+	kept := w.jumpList[:0:0]
+	pos := 0
+	for i, e := range w.jumpList {
+		if e.file == f || len(kept) > 0 && kept[len(kept)-1] == e {
+			continue
+		}
+		kept = append(kept, e)
+		if i < w.jumpPos {
+			pos++
+		}
+	}
+	w.jumpList, w.jumpPos = kept, pos
+}
+
 // restoreJumpEntry moves to entry's recorded position: switching view
 // first (without disturbing the jump list itself — see
 // switchToViewNoJump) if it differs from the current one, then focusing

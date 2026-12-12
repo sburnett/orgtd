@@ -367,3 +367,21 @@ func TestGThenIIsTwoKeyChordNotSingleG(t *testing.T) {
 		t.Errorf("gi launched an editor instead of jumping forward")
 	}
 }
+
+func TestForgetJumpsToKeepsPositionAndMergesDuplicates(t *testing.T) {
+	gone, other := &org.File{Path: "gone.org"}, &org.File{Path: "other.org"}
+	a := jumpEntry{view: outlineView, file: other}
+	b := jumpEntry{view: agendaView}
+	n := jumpEntry{view: outlineView, file: gone}
+	w := window{jumpList: []jumpEntry{a, n, a, b, n}, jumpPos: 3}
+	w.forgetJumpsTo(gone)
+	if len(w.jumpList) != 2 || w.jumpList[0] != a || w.jumpList[1] != b || w.jumpPos != 1 {
+		t.Errorf("jumpList = %+v, jumpPos = %d; want [a b], 1", w.jumpList, w.jumpPos)
+	}
+
+	w = window{jumpList: []jumpEntry{a, n}, jumpPos: 2} // live, past the end
+	w.forgetJumpsTo(gone)
+	if len(w.jumpList) != 1 || w.jumpPos != 1 {
+		t.Errorf("live: jumpList = %+v, jumpPos = %d; want [a], 1", w.jumpList, w.jumpPos)
+	}
+}
