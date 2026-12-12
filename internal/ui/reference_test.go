@@ -441,3 +441,77 @@ func TestJumpBackSkipsADroppedNewFile(t *testing.T) {
 		t.Errorf("ctrl-o landed on %+v, want the position before notse.org, %+v", got, before)
 	}
 }
+
+func TestUndoTakesAwayANewFileAndRedoBringsItBack(t *testing.T) {
+	m := editFixture(t)
+	m = runEdit(m, "agenda")
+	m = sendKey(m, "j")
+	before := m.rows[m.cursor]
+	if before.headline == nil {
+		t.Fatalf("agenda row %+v has no headline to come back to", before)
+	}
+	n := len(m.ws.Files)
+
+	m = runEdit(m, "e notse")
+	if m.dirty[m.loadedFile(filepath.Join(m.ws.Dir, "notse.org"))] {
+		t.Errorf("an untouched new file reads as unsaved")
+	}
+	m = sendKey(m, "u")
+	if m.loadedFile(filepath.Join(m.ws.Dir, "notse.org")) != nil || len(m.ws.Files) != n {
+		t.Fatalf("after u: notse.org still loaded (%d files, want %d)", len(m.ws.Files), n)
+	}
+	if got := m.rows[m.cursor]; m.view != agendaView || got.headline != before.headline {
+		t.Errorf("after u: view %d, row %+v; want back on the agenda row :e was typed on", m.view, got)
+	}
+	if len(m.dirty) != 0 {
+		t.Errorf("after u: dirty = %v, want nothing unsaved", m.dirty)
+	}
+
+	m = sendKey(m, "ctrl+r")
+	if r := m.rows[m.cursor]; m.view != outlineView || r.kind != rowFile || filepath.Base(r.file.Path) != "notse.org" {
+		t.Errorf("after ctrl-r: view %d, row %+v; want notse.org's header in the outline", m.view, r)
+	}
+}
+
+func TestUndoStepsBackThroughANewFilesEntriesThenTheFile(t *testing.T) {
+	m := editFixture(t)
+	m = runEdit(m, "e notes")
+	m = sendKey(m, "o")
+	m = commitTentative(t, m, nil, "Mine\n")
+	m = sendKey(sendKey(m, "u"), "u")
+	if loaded, shown := notesLoaded(m); loaded || shown {
+		t.Fatalf("after u u: loaded %v, shown %v; want neither", loaded, shown)
+	}
+	m = sendKey(sendKey(m, "ctrl+r"), "ctrl+r")
+	f := m.loadedFile(filepath.Join(m.ws.Dir, "notes.org"))
+	if f == nil || len(f.Headlines) != 1 || !m.dirty[f] {
+		t.Errorf("after ctrl-r ctrl-r: notes.org = %+v (dirty %v); want its entry back, unsaved", f, f != nil && m.dirty[f])
+	}
+}
+
+func TestUndoDoesNotTakeAwayASavedNewFile(t *testing.T) {
+	m := editFixture(t)
+	m = runEdit(m, "e notes")
+	m = sendKey(m, "o")
+	m = commitTentative(t, m, nil, "Mine\n")
+	if msg, ok := m.writeAllResult(false); !ok {
+		t.Fatalf(":w = %q", msg)
+	}
+	m = sendKey(sendKey(m, "u"), "u")
+	if loaded, _ := notesLoaded(m); !loaded {
+		t.Errorf("u took away notes.org after it was saved")
+	}
+	if m.message != "Already at oldest change" {
+		t.Errorf("message = %q, want the creation no longer undoable", m.message)
+	}
+}
+
+func TestDroppedNewFileLeavesNothingToUndo(t *testing.T) {
+	m := editFixture(t)
+	m = runEdit(m, "e notse")
+	m = sendKey(sendKey(m, "g"), "g") // drops it
+	m = sendKey(m, "u")
+	if m.message != "Already at oldest change" {
+		t.Errorf("message = %q, want nothing left to undo", m.message)
+	}
+}

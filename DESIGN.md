@@ -184,6 +184,13 @@ Bubble Tea: `Model`, `Update`, `View`.
   redo history). So undoing back to the saved point makes a file clean
   again. Any new edit *must* go through
   `pushUndo` (or a variant) to be undoable and to mark the file dirty.
+  One action isn't an edit to a file's contents: `newFileAction`
+  (`edit_file.go`), `:edit` creating a file, whose revert takes the file
+  out of `m.ws.Files`. Its save point counts it, so a new file reads as
+  clean; it places the cursor itself after undo/redo (`focuser`), since
+  its target is a file row or the view `:edit` was typed in; and it
+  leaves the history when the file is saved (`Model.markSaved`) or
+  dropped untouched (`dropUntouchedNewFiles`).
 - **"Now" comes from `m.now()`, never `time.Now()`.** `Model.now` returns
   the injected clock (`WithClock`) or the real one, and everything
   time-dependent in `ui` — agenda buckets, `CREATED`/`CLOSED` stamps,
@@ -251,7 +258,7 @@ including its known weak points, so changes can be made deliberately.
 | `closing_note.go` | `closingNoteMode`: the note the status picker asks for when a change completes an entry (`closesAny`), typed in place under each target, and recording it with the change (`withClosingNote`) |
 | `editor.go` | `$EDITOR` round trip: scratch files, entry context, `finishEdit`, and `applyEditedEntry`, which insert mode shares (the command line itself is built by `internal/extprog`) |
 | `insert_mode.go`, `insert_keyword.go`, `insert_timestamp.go`, `insert_tags.go`, `insert_meetings.go`, `insert_note.go`, `insert_fields.go`, `textbuf.go` | Insert mode: editing an entry's text in place (i/I/a/A/o/O/capture), drawn over its rows in the listing; the TODO keyword as a one-character slot set with the status picker's shortcuts; timestamps as one character each, changed through a `gd`-style date prompt; each tag as one character, edited in a tag area at the end of the first line; the meeting properties as one line of attached meetings, each one character, with a slot for attaching more (`gM`); a closing note typed in place (`r`, or the keyword slot); Tab/Shift-Tab moving between those fields in text order; `textBuffer` is the line editor underneath |
-| `edit_file.go` | `:edit`/`:e`: open, load or create a file in the org directory or `reference/` and focus its header; drop a created file again once it is left untouched and unfocused (`dropUntouchedNewFiles`, run after every `Update`) |
+| `edit_file.go` | `:edit`/`:e`: open, load or create a file in the org directory or `reference/` and focus its header; drop a created file again once it is left untouched and unfocused (`dropUntouchedNewFiles`, run after every `Update`); `newFileAction`, the undo step for creating one |
 | `capture.go` | Inserting entries (`o`/`O`/`gC`/`gX`) and calendar-view capture |
 | `urlformat.go`, `format_links.go` | Live URL formatting while editing; the `:format-links` batch (both run formatters through `internal/extprog`) |
 | `gitsave.go` | The Model's side of §6: `gitState`, `:w` (`writeAllResult`/`saveFiles`), reloading what the main branch changed (`reloadChanged`, keeping the cursor via `cursorAnchor`), `:e!` from main (`reloadFromMain`), polling (`startPoll`/`pollCmd`/`finishPoll`), the status-line note |

@@ -1,6 +1,10 @@
 package ui
 
-import "github.com/sburnett/orgtd/internal/org"
+import (
+	"slices"
+
+	"github.com/sburnett/orgtd/internal/org"
+)
 
 // undoHistory is the global undo stack plus each file's save point: the
 // bookkeeping half of undo, with no knowledge of the tree, rows or
@@ -119,15 +123,33 @@ func (h *undoHistory) forgetFile(f *org.File) {
 	delete(h.savedFork, f)
 }
 
-// hasFile reports whether any action, applied or available to redo, is
-// on f.
-func (h *undoHistory) hasFile(f *org.File) bool {
+// some reports whether any action, applied or available to redo,
+// satisfies pred.
+func (h *undoHistory) some(pred func(undoAction) bool) bool {
 	for _, a := range h.actions {
-		if a.file() == f {
+		if pred(a) {
 			return true
 		}
 	}
 	return false
+}
+
+// remove takes a out of the history wherever it is, as if it had never
+// been recorded: the position stays on the same place among the rest,
+// and if a was applied, its file's save point, which counted it, drops
+// by one with it.
+func (h *undoHistory) remove(a undoAction) {
+	i := slices.Index(h.actions, a)
+	if i < 0 {
+		return
+	}
+	if i < h.pos {
+		h.pos--
+		if f := a.file(); h.savedPos[f] > 0 {
+			h.savedPos[f]--
+		}
+	}
+	h.actions = slices.Delete(h.actions, i, i+1)
 }
 
 // changes reports which files, and which headlines in them, differ from

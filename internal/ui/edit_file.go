@@ -46,6 +46,7 @@ func (m *Model) editFile(arg string) {
 	}
 	path := filepath.Join(m.ws.Dir, rel)
 
+	origin, _ := m.jumpEntryAt(m.cursor)
 	f := m.loadedFile(path)
 	created := false
 	if f == nil {
@@ -69,17 +70,100 @@ func (m *Model) editFile(arg string) {
 		m.focusFile(f)
 	}
 	if created {
-		if m.openedNew == nil {
-			m.openedNew = make(map[*org.File]bool)
-		}
-		m.openedNew[f] = true
+		m.markOpenedNew(f)
+		// Undoable: u takes the file away again. Its save point counts
+		// this step, so the file still reads as unchanged.
+		m.history.push(&newFileAction{f: f, origin: origin, view: m.view})
+		m.history.markSaved(f)
+		m.recomputeDirty()
 		m.message = fmt.Sprintf("%q [New]", rel)
+	}
+}
+
+func (m *Model) markOpenedNew(f *org.File) {
+	if m.openedNew == nil {
+		m.openedNew = make(map[*org.File]bool)
+	}
+	m.openedNew[f] = true
+}
+
+// newFileAction is ":edit" creating a new file (see editFile), as an
+// undo step: reverting takes the file out of the workspace and puts the
+// cursor back where ":edit" was typed; applying it again (redo) brings
+// the file back, cursor on its header row. By the time it's undone, every
+// later step on the file has been, so the file is empty again. It leaves
+// the history when the file is saved (see Model.markSaved) or dropped
+// (see dropUntouchedNewFiles), or reloaded by ":e!".
+type newFileAction struct {
+	f      *org.File
+	origin jumpEntry // where ":edit" was typed
+	view   viewKind  // the view ":edit" opened the file in
+}
+
+func (a *newFileAction) apply(m *Model) *org.Headline {
+	if m.loadedFile(filepath.Clean(a.f.Path)) != nil {
+		// Loaded meanwhile from disk (a :run command made it, say):
+		// that copy is the file now, so don't add a second one.
+		return nil
+	}
+	m.ws.Files = append(m.ws.Files, a.f)
+	sort.Slice(m.ws.Files, func(i, j int) bool { return m.ws.Files[i].Path < m.ws.Files[j].Path })
+	m.markOpenedNew(a.f)
+	m.invalidateMeetingIndex()
+	return nil
+}
+
+func (a *newFileAction) revert(m *Model) *org.Headline {
+	m.ws.Files = slices.DeleteFunc(m.ws.Files, func(g *org.File) bool { return g == a.f })
+	delete(m.openedNew, a.f)
+	m.forgetJumpsToFile(a.f)
+	m.invalidateMeetingIndex()
+	return nil
+}
+
+func (a *newFileAction) focus(m *Model, applied bool) {
+	if applied {
+		if m.view != a.view {
+			m.switchToViewNoJump(a.view)
+		}
+		m.focusFile(a.f)
+		return
+	}
+	m.restoreJumpEntry(a.origin)
+}
+
+func (a *newFileAction) file() *org.File           { return a.f }
+func (a *newFileAction) affected() []*org.Headline { return nil }
+
+// newFileActionFor returns the step that created f, if it's in the
+// history.
+func (m *Model) newFileActionFor(f *org.File) *newFileAction {
+	var found *newFileAction
+	m.history.some(func(a undoAction) bool {
+		if na, ok := a.(*newFileAction); ok && na.f == f {
+			found = na
+			return true
+		}
+		return false
+	})
+	return found
+}
+
+// forgetJumpsToFile removes f from every window's jump list (see
+// window.forgetJumpsTo).
+func (m *Model) forgetJumpsToFile(f *org.File) {
+	m.window.forgetJumpsTo(f)
+	for _, p := range m.panes() {
+		if p.leaf != m.activeWin {
+			p.leaf.win.forgetJumpsTo(f)
+		}
 	}
 }
 
 // dropUntouchedNewFiles takes out of the workspace every file ":edit"
 // created that is still as it was opened — not saved, no entries, no
-// preamble, and nothing in the undo history, applied or undone — once no
+// preamble, and nothing but its creation in the undo history, applied
+// or undone — once no
 // window's cursor is on its header row. So ":e" with a mistyped name
 // leaves nothing in the outline once you move on, nor in any jump list
 // (see forgetJumpsTo). It runs after every
@@ -95,17 +179,12 @@ func (m *Model) dropUntouchedNewFiles() {
 			delete(m.openedNew, f) // saved, or replaced by a reload
 			continue
 		}
-		if len(f.Headlines) > 0 || len(f.Preamble) > 0 || m.history.hasFile(f) || m.windowOnFile(f) {
+		if len(f.Headlines) > 0 || len(f.Preamble) > 0 || m.hasEditsTo(f) || m.windowOnFile(f) {
 			continue
 		}
 		m.ws.Files = slices.DeleteFunc(m.ws.Files, func(g *org.File) bool { return g == f })
-		m.clearRefsForFile(f)
-		m.window.forgetJumpsTo(f)
-		for _, p := range m.panes() {
-			if p.leaf != m.activeWin {
-				p.leaf.win.forgetJumpsTo(f)
-			}
-		}
+		m.clearRefsForFile(f) // its creation step too
+		m.forgetJumpsToFile(f)
 		delete(m.openedNew, f)
 		dropped = true
 	}
@@ -113,6 +192,15 @@ func (m *Model) dropUntouchedNewFiles() {
 		m.invalidateMeetingIndex()
 		m.rebuildKeepingCursor()
 	}
+}
+
+// hasEditsTo reports whether any step in the undo history, applied or
+// available to redo, is on f, other than its creation.
+func (m *Model) hasEditsTo(f *org.File) bool {
+	return m.history.some(func(a undoAction) bool {
+		_, created := a.(*newFileAction)
+		return a.file() == f && !created
+	})
 }
 
 // windowOnFile reports whether any window's cursor is on f's header row.

@@ -100,24 +100,10 @@ func (m *Model) pushJump() bool {
 // incremental search has already moved the cursor by confirm time, so
 // what belongs in the jump list is searchOrigin, not the live cursor.
 func (m *Model) pushJumpAt(idx int) bool {
-	var h *org.Headline
-	var f *org.File
-	switch {
-	case len(m.rows) == 0 && idx == 0:
-		// Nothing to point at, but the view itself is still a valid
-		// jump target (e.g. an empty agenda) — fall through with h/f
-		// left nil.
-	case idx < 0 || idx >= len(m.rows):
+	entry, ok := m.jumpEntryAt(idx)
+	if !ok {
 		return false
-	default:
-		r := m.rows[idx]
-		h = r.headline
-		f = r.file
-		if f == nil && h != nil {
-			f = m.ws.FileOf(h)
-		}
 	}
-	entry := jumpEntry{view: m.view, headline: h, file: f}
 	if m.jumpPos > 0 && m.jumpList[m.jumpPos-1] == entry {
 		return true
 	}
@@ -130,6 +116,29 @@ func (m *Model) pushJumpAt(idx int) bool {
 		m.jumpPos = len(m.jumpList)
 	}
 	return true
+}
+
+// jumpEntryAt returns the jump-list entry for row idx — false only if
+// idx isn't a row of a nonempty row list (see pushJumpAt).
+func (m *Model) jumpEntryAt(idx int) (jumpEntry, bool) {
+	var h *org.Headline
+	var f *org.File
+	switch {
+	case len(m.rows) == 0 && idx == 0:
+		// Nothing to point at, but the view itself is still a valid
+		// jump target (e.g. an empty agenda) — fall through with h/f
+		// left nil.
+	case idx < 0 || idx >= len(m.rows):
+		return jumpEntry{}, false
+	default:
+		r := m.rows[idx]
+		h = r.headline
+		f = r.file
+		if f == nil && h != nil {
+			f = m.ws.FileOf(h)
+		}
+	}
+	return jumpEntry{view: m.view, headline: h, file: f}, true
 }
 
 // jumpBack ("ctrl-o") moves to the previous position in the jump list,

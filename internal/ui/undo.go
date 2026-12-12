@@ -19,6 +19,14 @@ type undoAction interface {
 	affected() []*org.Headline
 }
 
+// focuser is an undoAction that places the cursor itself once undo or
+// redo has rebuilt the rows (applied tells which), rather than having it
+// focus the headline apply/revert returned — for an action whose target
+// isn't a headline, or is in another view.
+type focuser interface {
+	focus(m *Model, applied bool)
+}
+
 // statusChangeAction records a TODO-keyword change (r/R), including any
 // CLOSED stamping that went with it. The mutation is in place, so the
 // same headline pointer is what's "affected" regardless of direction.
@@ -594,7 +602,11 @@ func (m *Model) undo() {
 	target := a.revert(m)
 	m.history.stepBack()
 	m.rebuildRows()
-	m.focusTarget(target, a.file())
+	if fa, ok := a.(focuser); ok {
+		fa.focus(m, false)
+	} else {
+		m.focusTarget(target, a.file())
+	}
 	m.recomputeDirty()
 	m.message = "1 change undone"
 }
@@ -614,7 +626,11 @@ func (m *Model) redo() {
 	target := a.apply(m)
 	m.history.stepForward()
 	m.rebuildRows()
-	m.focusTarget(target, a.file())
+	if fa, ok := a.(focuser); ok {
+		fa.focus(m, true)
+	} else {
+		m.focusTarget(target, a.file())
+	}
 	m.recomputeDirty()
 	m.message = "1 change redone"
 }
@@ -634,8 +650,13 @@ func (m *Model) focusHeadline(h *org.Headline) {
 	}
 }
 
-// markSaved records that f on disk now matches f in memory.
+// markSaved records that f on disk now matches f in memory. A file
+// ":edit" created now exists, so undo no longer takes it away again:
+// its creation step is dropped (see newFileAction).
 func (m *Model) markSaved(f *org.File) {
+	if a := m.newFileActionFor(f); a != nil {
+		m.history.remove(a)
+	}
 	m.history.markSaved(f)
 }
 

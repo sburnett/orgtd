@@ -224,3 +224,29 @@ func TestUndoHistoryForgetFileDropsAStrandedSavePoint(t *testing.T) {
 	h.forgetFile(f)
 	wantChanges(t, &h)
 }
+
+func TestRemoveKeepsPositionAndSavePoint(t *testing.T) {
+	f, g := &org.File{Path: "f.org"}, &org.File{Path: "g.org"}
+	h := newUndoHistory()
+	create, edit, other := fakeEdit(f, "create"), fakeEdit(f, "edit"), fakeEdit(g, "other")
+	h.push(create)
+	h.markSaved(f) // f's save point counts its creation
+	h.push(edit)
+	h.push(other)
+	historyUndo(t, &h) // other is now available to redo
+
+	h.remove(create)
+	if h.nextUndo() != edit || h.nextRedo() != other {
+		t.Errorf("after remove: undo %v, redo %v; want edit, other", h.nextUndo(), h.nextRedo())
+	}
+	if files, _ := h.changes(); !files[f] || files[g] {
+		t.Errorf("changes = %v, want only f unsaved", files)
+	}
+	historyUndo(t, &h)
+	if files, _ := h.changes(); files[f] {
+		t.Errorf("f back at its save point but reads as unsaved")
+	}
+	if h.nextUndo() != nil {
+		t.Errorf("the removed step is still undoable")
+	}
+}
