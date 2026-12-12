@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var confirmRemove = false
+    @State private var remindersAllowed = true
 
     var body: some View {
         @Bindable var model = model
@@ -58,6 +59,19 @@ struct SettingsView: View {
                 Label(AppGroup.isShared ? "Shared container available" : "No App Group: sharing to orgtd won't reach the app",
                       systemImage: AppGroup.isShared ? "checkmark.circle" : "xmark.circle")
                     .font(.footnote)
+            }
+            if let expiration = Signing.expiration {
+                Section("App signature") {
+                    LabeledContent("Expires", value: expiration.formatted(date: .abbreviated, time: .shortened))
+                    Text("After this, iOS won't open the app until it's installed again from your computer. A day before, a banner appears here and a notification is sent.")
+                        .font(.footnote)
+                    if !remindersAllowed {
+                        Label("Notifications are off for orgtd, so you'll only see the banner. Turn them on in the Settings app → Notifications → orgtd.",
+                              systemImage: "bell.slash")
+                            .font(.footnote)
+                    }
+                }
+                .task { remindersAllowed = await Signing.remindersAllowed() }
             }
         }
         .navigationTitle("Settings")

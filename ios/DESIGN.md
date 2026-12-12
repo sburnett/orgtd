@@ -275,7 +275,12 @@ memory limits. The app picks up new entries on next foreground (then
   2) then needs enough depth to reach pushed tips. Deepen on demand, or
   fall back to matching `CREATED` + title in `origin/main:inbox_file`.
 - **R4: 7-day re-signing** under free provisioning. Data survives
-  reinstall-over-top. Document "re-run from Xcode weekly".
+  reinstall-over-top. Document "re-run from Xcode weekly". The app reads
+  `ExpirationDate` from its bundled `embedded.mobileprovision` and shows
+  a banner from 24 hours before it (and the date in Settings). It also
+  schedules a local notification for that moment, replaced on every
+  launch and return to the foreground, so it fires even when the app
+  isn't running.
 
 ## 8. Implementation plan
 

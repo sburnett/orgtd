@@ -17,6 +17,7 @@ struct RootView: View {
 /// Outline.)
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showSettings = false
     @State private var showCapture = false
     @State private var keyboardShown = false
@@ -35,6 +36,13 @@ struct MainTabs: View {
             NavigationStack { SettingsView() }
         }
         .sheet(isPresented: $showCapture) { CaptureSheet() }
+        // The signature-expiry reminder: (re)scheduled once setup is done
+        // (so its permission prompt doesn't interrupt onboarding), and
+        // on every return to the foreground after.
+        .task { await Signing.scheduleReminder() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await Signing.scheduleReminder() } }
+        }
         // The capture button would ride up on the keyboard over the
         // form being typed into, so it steps aside while one is up.
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardShown = true }
@@ -82,8 +90,11 @@ struct MainTabs: View {
         NavigationStack {
             content()
                 .safeAreaInset(edge: .top) {
-                    if !model.status.waiting.isEmpty {
-                        WaitingBanner(titles: model.status.waiting)
+                    VStack(spacing: 0) {
+                        SigningExpiryBanner()
+                        if !model.status.waiting.isEmpty {
+                            WaitingBanner(titles: model.status.waiting)
+                        }
                     }
                 }
                 .safeAreaInset(edge: .bottom, alignment: .trailing) {
@@ -171,6 +182,42 @@ private struct UnpushedBadge: View {
     }
 }
 
+
+/// Warns, from 24 hours before the app's provisioning profile expires,
+/// that iOS will stop launching the app until it's installed again (see
+/// `Signing`). Re-checked every minute, so it appears, and counts down,
+/// in an app left open.
+struct SigningExpiryBanner: View {
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            if let expiration = Signing.expiration, Signing.expiresSoon(at: context.date) {
+                Label {
+                    Text(message(expiration, now: context.date))
+                        .font(.footnote)
+                } icon: {
+                    Image(systemName: "clock.badge.exclamationmark")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .background(.orange.opacity(0.2))
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private func message(_ expiration: Date, now: Date) -> String {
+        let fix = "Install it again from your computer (scripts/install-ios.sh, or Run in Xcode); its data is kept."
+        if expiration <= now {
+            return "This app's signature has expired: it won't open again once closed. \(fix)"
+        }
+        let left = expiration.timeIntervalSince(now)
+        let remaining = left < 3600
+            ? "\(max(1, Int(left / 60))) min"
+            : "\(Int(left / 3600)) h"
+        return "This app's signature expires in \(remaining) (\(expiration.formatted(date: .abbreviated, time: .shortened))), and then it won't open. \(fix)"
+    }
+}
 
 /// Says which of the phone's changes wait for the computer to merge them:
 /// their entries changed there too, so the phone shows its own version

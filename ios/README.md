@@ -47,7 +47,12 @@ launch until you trust your certificate on the phone (Settings → General
 With a free Apple ID
 ("Personal Team"), the app stops launching after **7 days**: run it
 from Xcode again each week. Running over the top of the installed app
-keeps its data (the clone, the pending captures, and the key).
+keeps its data (the clone, the pending captures, and the key). A day
+before the signature expires, the app sends a notification (it asks
+for permission once setup is done) and shows a banner at the top saying
+when; Settings → App signature shows the date at any time. Reinstalling
+moves the reminder to the new date the next time the app runs, which
+`install-ios.sh` and Xcode's Run both do right away.
 
 ### App Group (share extension)
 
