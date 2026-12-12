@@ -139,6 +139,8 @@ func (m *Model) appendConfigRows(dst *[]row) {
 	}
 	from("format_links_url_formatter")
 
+	line("Default view: %s", m.cfg.DefaultView)
+	from("default_view")
 	line("Agenda window: %d days", m.cfg.AgendaWindowDays)
 	from("agenda_window_days")
 	line("Snippets window: %d days", m.cfg.SnippetsWindowDays)

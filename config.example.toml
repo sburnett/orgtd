@@ -45,6 +45,10 @@
 # too (the default).
 # format_links_url_formatter = "url2org --batch"
 
+# The view orgtd opens in, named by its ":" command: agenda, outline,
+# calendar, reference, tags, snippets or meeting-tags. Default: agenda.
+# default_view = "agenda"
+
 # How many days ahead of today the agenda view's "Upcoming" section
 # covers. Default: 14.
 # agenda_window_days = 14

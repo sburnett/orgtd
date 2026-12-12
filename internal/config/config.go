@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,6 +31,11 @@ type Config struct {
 
 	URLFormatter     string `toml:"url_formatter"`
 	AgendaWindowDays int    `toml:"agenda_window_days"`
+
+	// DefaultView is the view orgtd opens in, named by its ":command"
+	// (one of StartViews). Empty falls back to the built-in default,
+	// agenda.
+	DefaultView string `toml:"default_view"`
 
 	// SnippetsWindowDays is how many days, today included, the :snippets
 	// view looks back over.
@@ -258,6 +264,19 @@ func (c *Config) CheckFileNames() error {
 	return nil
 }
 
+// StartViews are the views default_view may name, by their ":command":
+// the ones that list entries. :config, :log and :help aren't among them.
+var StartViews = []string{"agenda", "outline", "calendar", "reference", "tags", "snippets", "meeting-tags"}
+
+// CheckDefaultView reports an error if c.DefaultView is set to something
+// other than one of StartViews.
+func (c *Config) CheckDefaultView() error {
+	if c.DefaultView == "" || slices.Contains(StartViews, c.DefaultView) {
+		return nil
+	}
+	return fmt.Errorf("default_view: %q isn't a view; use one of %s", c.DefaultView, strings.Join(StartViews, ", "))
+}
+
 // isBaseName reports whether name is a plain file name: no path
 // separator of either kind (a backslash is one on Windows, so it's
 // rejected everywhere, keeping a shared .orgtd.toml portable), and not
@@ -271,6 +290,9 @@ func isBaseName(name string) bool {
 // problem found. An empty keyword list is left alone.
 func (c *Config) Normalize() error {
 	if err := c.CheckFileNames(); err != nil {
+		return err
+	}
+	if err := c.CheckDefaultView(); err != nil {
 		return err
 	}
 	if err := c.checkCommands(); err != nil {
@@ -648,6 +670,7 @@ type GcalsyncConfig struct {
 func Default() Config {
 	return Config{
 		AgendaWindowDays:   14,
+		DefaultView:        "agenda",
 		SnippetsWindowDays: 7,
 		InboxFile:          "inbox.org",
 		CalendarFile:       "calendar.org",
@@ -675,6 +698,9 @@ func (c *Config) ApplyDefaults() {
 	d := Default()
 	if c.AgendaWindowDays <= 0 {
 		c.AgendaWindowDays = d.AgendaWindowDays
+	}
+	if c.DefaultView == "" {
+		c.DefaultView = d.DefaultView
 	}
 	if c.SnippetsWindowDays <= 0 {
 		c.SnippetsWindowDays = d.SnippetsWindowDays

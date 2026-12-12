@@ -47,6 +47,7 @@ func TestResolveConfigKeepsEverythingTheConfigFileSets(t *testing.T) {
 		URLFormatterPrefixes:    []string{"bit.ly/", "go/"},
 		FormatLinksURLFormatter: "batch-formatter",
 		AgendaWindowDays:        30,
+		DefaultView:             "calendar",
 		SnippetsWindowDays:      10,
 		InboxFile:               "capture.org",
 		CalendarFile:            "my-calendar.org",
@@ -89,15 +90,15 @@ func TestResolveConfigDoesNotModifyItsInput(t *testing.T) {
 func TestResolveConfigExplicitFlagBeatsConfigFile(t *testing.T) {
 	f := withExplicit(flagValues{
 		dir: "/from/flag", urlFormatter: "flag-fmt", urlFormatterPrefixes: "flag-prefix/, other/",
-		formatLinksURLFormatter: "flag-batch-fmt",
-		agendaDays:              7, snippetsDays: 3, inboxFile: "flag-inbox.org", calendarFile: "flag-calendar.org",
+		formatLinksURLFormatter: "flag-batch-fmt", defaultView: "tags",
+		agendaDays: 7, snippetsDays: 3, inboxFile: "flag-inbox.org", calendarFile: "flag-calendar.org",
 		meetingTagsFile: "flag-tags.org", outlineIgnoreFiles: "old.org, archive*.org", scratchDir: "/flag/scratch", hideClosedAfter: 12 * time.Hour, editor: "vim", debug: false,
 		explicit: map[string]bool{},
-	}, "dir", "url-formatter", "url-formatter-prefixes", "format-links-url-formatter", "agenda-days", "snippets-days",
+	}, "dir", "url-formatter", "url-formatter-prefixes", "format-links-url-formatter", "default-view", "agenda-days", "snippets-days",
 		"inbox-file", "calendar-file", "meeting-tags-file", "outline-ignore-files", "scratch-dir", "hide-closed-after", "editor", "debug")
 	cfg := &config.Config{
 		OrgDir: "/from/config", URLFormatter: "cfg-fmt", URLFormatterPrefixes: []string{"cfg-prefix/"},
-		FormatLinksURLFormatter: "cfg-batch-fmt", AgendaWindowDays: 30, InboxFile: "cfg-inbox.org",
+		FormatLinksURLFormatter: "cfg-batch-fmt", DefaultView: "outline", AgendaWindowDays: 30, InboxFile: "cfg-inbox.org",
 		CalendarFile: "cfg-calendar.org", MeetingTagsFile: "cfg-tags.org", ScratchDir: "/cfg/scratch", HideClosedAfter: config.Duration(48 * time.Hour),
 		Editor: "emacs", Debug: true,
 	}
@@ -107,6 +108,7 @@ func TestResolveConfigExplicitFlagBeatsConfigFile(t *testing.T) {
 	want.FormatLinksURLFormatter, want.AgendaWindowDays, want.InboxFile = "flag-batch-fmt", 7, "flag-inbox.org"
 	want.CalendarFile, want.MeetingTagsFile, want.HideClosedAfter = "flag-calendar.org", "flag-tags.org", config.Duration(12*time.Hour)
 	want.SnippetsWindowDays = 3
+	want.DefaultView = "tags"
 	want.ScratchDir = "/flag/scratch"
 	want.OutlineIgnoreFiles = []string{"old.org", "archive*.org"}
 	want.Editor, want.Debug = "vim", false

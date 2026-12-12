@@ -16,13 +16,16 @@ type Option func(*Model)
 // builds from flags, the config file and the built-in defaults (see
 // internal/config) — in one step, replacing the defaults New starts with.
 // It also turns on hiding of stale DONE/CANCELLED items, as running the
-// real program always does. The other With... options below override
+// real program always does, and opens cfg.DefaultView. The other With... options below override
 // individual settings on top of New's defaults, which is mostly what
 // tests want.
 func WithConfig(cfg config.Config) Option {
 	return func(m *Model) {
 		m.cfg = cfg
 		m.hideClosedEnabled = true
+		if k, spec := viewForCommand(cfg.DefaultView); spec != nil {
+			m.startView = k
+		}
 	}
 }
 

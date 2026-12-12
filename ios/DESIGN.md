@@ -608,6 +608,9 @@ README/DESIGN.md current (per repo convention).
   pending capture's Delete moved from the Inbox's swipe action to the
   long-press menu of any of its rows (now the general Delete, below).
   The share extension still captures as before.
+- **Agenda first.** The Agenda tab comes first and is the one the app
+  opens on, matching desktop orgtd's default `default_view`. It's
+  hard-coded: the phone doesn't read `default_view`.
 - **Capture button.** A round **+** in the lower right of both tabs
   (`CaptureButton`) brings a capture sheet back, so capturing doesn't
   mean scrolling the Outline to the inbox file's end. The sheet is the

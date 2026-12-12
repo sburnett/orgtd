@@ -29,7 +29,7 @@ final class AppModel {
     var actionError: String?
 
     /// The tab showing.
-    var tab: AppTab = .outline
+    var tab: AppTab = .agenda
     /// An entry ID for the Outline to reveal (expand to, open and scroll
     /// to); it clears it once done.
     var focus: String?
@@ -427,5 +427,5 @@ final class AppModel {
 
 /// MainTabs' tabs.
 enum AppTab: Hashable {
-    case outline, agenda
+    case agenda, outline
 }

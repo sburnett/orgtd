@@ -223,6 +223,11 @@ type Model struct {
 	// WithConfig/WithHideClosedAfter.
 	hideClosedEnabled bool
 
+	// startView is the view New opens in: cfg.DefaultView, as installed
+	// by WithConfig. Tests that build a Model from individual options
+	// leave it at outlineView.
+	startView viewKind
+
 	// syncingCalendar guards against starting a second :sync-calendar
 	// while one is in flight — unlike :format-links, a sync never touches
 	// any headline the user might be editing, so there's nothing to lock,
@@ -282,6 +287,13 @@ func New(ws *workspace.Workspace, opts ...Option) Model {
 	m.bareURLRe = extprog.BareURLRegexp(m.cfg.URLFormatterPrefixes)
 	m.seedLastCalendarSync()
 	m.rebuildRows()
+	if m.startView != outlineView {
+		// Through the view's own open hook, so :calendar lands on the
+		// current meeting as it does when typed. Nothing came before the
+		// first view, so there's nowhere for ctrl-o to go back to.
+		m.openView(m.startView)
+		m.jumpList, m.jumpPos = nil, 0
+	}
 	return m
 }
 

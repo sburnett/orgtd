@@ -40,6 +40,7 @@ orgtd --dir ~/org
 | `--url-formatter` | `url_formatter` | *(disabled)* | External program invoked as `<prog> <url>` to convert a bare URL typed while editing into an org-mode link (its stdout replaces the URL). May include extra arguments, e.g. `myformatter --template "a template"` — split shell-style (a double- or single-quoted argument can contain spaces), and a leading `~` in any word is expanded, same as typing it in a shell. Also used by `:format-links` (see below) unless `--format-links-url-formatter` overrides it |
 | `--url-formatter-prefixes` | `url_formatter_prefixes` | *(none)* | Extra bare-URL prefixes recognized beyond `http://`/`https://`, e.g. `bit.ly/` or `go/` for shortlinks — comma-separated on the flag, a TOML array in the config file. Each is only matched at a word boundary, so `go/` won't match inside `embargo/foo`. A link to one is also clickable in the outline, as `http://` plus the link (see Links, under Views) |
 | `--format-links-url-formatter` | `format_links_url_formatter` | *(same as `url_formatter`)* | External program `:format-links` (see below) invokes in batch mode — called with no trailing URL argument, it should instead read URLs one per line from stdin and print the same number of formatted lines to stdout. Configured separately from `url_formatter` since a batch-capable command may differ from (or take different arguments than) whatever handles a single URL while editing |
+| `--default-view` | `default_view` | `agenda` | The view orgtd opens in, named by its `:` command: `agenda`, `outline`, `calendar`, `reference`, `tags`, `snippets` or `meeting-tags`. Anything else stops orgtd at startup |
 | `--agenda-days` | `agenda_window_days` | `14` | How many days ahead the agenda view's "Upcoming" section covers |
 | `--snippets-days` | `snippets_window_days` | `7` | How many days, today included, the `:snippets` view looks back over |
 | `--inbox-file` | `inbox_file` | `inbox.org` | Base name of the file `:review` treats as the inbox |
@@ -255,6 +256,7 @@ editor = "emacsclient -t"  # falls back to $EDITOR, then vim, if unset
 url_formatter = ""
 url_formatter_prefixes = ["bit.ly/", "go/"]
 format_links_url_formatter = ""  # falls back to url_formatter if unset
+default_view = "agenda"    # the view orgtd opens in
 agenda_window_days = 14
 snippets_window_days = 7
 inbox_file = "inbox.org"
@@ -554,7 +556,10 @@ logging is on.
 
 ## Views
 
-- **Outline** (default) — every loaded file except `calendar_file` (see
+orgtd opens in the agenda, or whichever view `default_view` names (see
+Usage, above).
+
+- **Outline** (`:outline`) — every loaded file except `calendar_file` (see
   the `:calendar` view, below), its headlines, and any free-text body
   underneath them, all foldable. A headline with a `CLOSED` stamp (and its
   whole subtree) whose `CLOSED` timestamp is older than

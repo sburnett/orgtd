@@ -20,6 +20,7 @@ import (
 type flagValues struct {
 	dir, urlFormatter, inboxFile, calendarFile, meetingTagsFile, editor string
 	formatLinksURLFormatter, scratchDir, mainBranch, mergeTool          string
+	defaultView                                                         string
 	urlFormatterPrefixes                                                string // comma-separated; see splitList
 	outlineIgnoreFiles                                                  string // comma-separated; see splitList
 	agendaDays                                                          int
@@ -39,6 +40,7 @@ func defineFlags(fs *flag.FlagSet) *flagValues {
 	fs.StringVar(&f.urlFormatterPrefixes, "url-formatter-prefixes", "", "comma-separated extra bare-URL prefixes beyond http:// and https://, e.g. \"bit.ly/,go/\" (default: the config file's url_formatter_prefixes, else none)")
 	fs.StringVar(&f.formatLinksURLFormatter, "format-links-url-formatter", "", "external program :format-links invokes in batch mode (no url argument; reads urls one per line from stdin, prints the same number of formatted lines to stdout) (default: the config file's format_links_url_formatter, else the same as -url-formatter)")
 	fs.IntVar(&f.snippetsDays, "snippets-days", 0, "how many days, today included, the :snippets view looks back over (default: the config file's snippets_window_days, else 7)")
+	fs.StringVar(&f.defaultView, "default-view", "", "the view orgtd opens in: "+strings.Join(config.StartViews, ", ")+" (default: the config file's default_view, else agenda)")
 	fs.IntVar(&f.agendaDays, "agenda-days", 0, "how many days ahead the agenda view's \"Upcoming\" section covers (default: the config file's agenda_window_days, else 14)")
 	fs.StringVar(&f.inboxFile, "inbox-file", "", "base name of the file :review treats as the inbox (default: the config file's inbox_file, else inbox.org)")
 	fs.StringVar(&f.calendarFile, "calendar-file", "", "base name of the file (e.g. the one :sync-calendar writes) excluded from the outline view and shown instead, grouped by day, in the :calendar view (default: the config file's calendar_file, else calendar.org)")
@@ -137,6 +139,7 @@ func resolveLayers(f flagValues, orgtdDirEnv string, user, repo *config.Config) 
 	set("url-formatter", "url_formatter", func() { out.URLFormatter = f.urlFormatter })
 	set("url-formatter-prefixes", "url_formatter_prefixes", func() { out.URLFormatterPrefixes = splitList(f.urlFormatterPrefixes) })
 	set("format-links-url-formatter", "format_links_url_formatter", func() { out.FormatLinksURLFormatter = f.formatLinksURLFormatter })
+	set("default-view", "default_view", func() { out.DefaultView = f.defaultView })
 	set("agenda-days", "agenda_window_days", func() { out.AgendaWindowDays = f.agendaDays })
 	set("snippets-days", "snippets_window_days", func() { out.SnippetsWindowDays = f.snippetsDays })
 	set("inbox-file", "inbox_file", func() { out.InboxFile = f.inboxFile })
@@ -169,6 +172,8 @@ func sameKey(a, b config.Config, key string) bool {
 	switch key {
 	case "agenda_window_days":
 		return a.AgendaWindowDays == b.AgendaWindowDays
+	case "default_view":
+		return a.DefaultView == b.DefaultView
 	case "snippets_window_days":
 		return a.SnippetsWindowDays == b.SnippetsWindowDays
 	case "inbox_file":

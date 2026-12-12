@@ -25,12 +25,12 @@ struct MainTabs: View {
     var body: some View {
         @Bindable var model = model
         TabView(selection: $model.tab) {
-            tab(sync: false) { OutlineView() } // draws Sync itself, after its own buttons
-                .tabItem { Label("Outline", systemImage: "list.bullet.indent") }
-                .tag(AppTab.outline)
             tab { AgendaView() }
                 .tabItem { Label("Agenda", systemImage: "calendar") }
                 .tag(AppTab.agenda)
+            tab(sync: false) { OutlineView() } // draws Sync itself, after its own buttons
+                .tabItem { Label("Outline", systemImage: "list.bullet.indent") }
+                .tag(AppTab.outline)
         }
         .sheet(isPresented: $showSettings) {
             NavigationStack { SettingsView() }

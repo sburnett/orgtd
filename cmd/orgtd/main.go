@@ -49,6 +49,10 @@ func main() {
 		fmt.Fprintf(os.Stderr, "orgtd: %v\n", err)
 		os.Exit(1)
 	}
+	if err := cfg.CheckDefaultView(); err != nil {
+		fmt.Fprintf(os.Stderr, "orgtd: %v\n", err)
+		os.Exit(1)
+	}
 
 	// The TUI owns the terminal once it starts, so plain log output
 	// can't share it — redirect to a file instead of leaving it on
@@ -67,8 +71,8 @@ func main() {
 		}
 		// Deliberately not the whole config: it holds the Google OAuth
 		// client secret.
-		log.Printf("orgtd starting: dir=%q (from %s) editor=%q url_formatter=%q url_formatter_prefixes=%v format_links_url_formatter=%q agenda_days=%d snippets_days=%d inbox_file=%q calendar_file=%q meeting_tags_file=%q outline_ignore_files=%v scratch_dir=%q hide_closed_after=%s",
-			cfg.OrgDir, orgDirSource(orgDirLayer, path), cfg.Editor, cfg.URLFormatter, cfg.URLFormatterPrefixes, cfg.FormatLinksURLFormatter, cfg.AgendaWindowDays, cfg.SnippetsWindowDays, cfg.InboxFile, cfg.CalendarFile, cfg.MeetingTagsFile, cfg.OutlineIgnoreFiles, cfg.ScratchDir, cfg.HideClosedAfter)
+		log.Printf("orgtd starting: dir=%q (from %s) editor=%q url_formatter=%q url_formatter_prefixes=%v format_links_url_formatter=%q default_view=%q agenda_days=%d snippets_days=%d inbox_file=%q calendar_file=%q meeting_tags_file=%q outline_ignore_files=%v scratch_dir=%q hide_closed_after=%s",
+			cfg.OrgDir, orgDirSource(orgDirLayer, path), cfg.Editor, cfg.URLFormatter, cfg.URLFormatterPrefixes, cfg.FormatLinksURLFormatter, cfg.DefaultView, cfg.AgendaWindowDays, cfg.SnippetsWindowDays, cfg.InboxFile, cfg.CalendarFile, cfg.MeetingTagsFile, cfg.OutlineIgnoreFiles, cfg.ScratchDir, cfg.HideClosedAfter)
 	} else {
 		log.SetOutput(io.Discard)
 	}

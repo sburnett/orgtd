@@ -3,6 +3,8 @@ package ui
 import (
 	"strings"
 	"testing"
+
+	"github.com/sburnett/orgtd/internal/config"
 )
 
 // TestEveryViewHasACompleteSpec guards the registry itself: a view added to
@@ -81,5 +83,51 @@ func TestEnterUsesTheViewsEnterHook(t *testing.T) {
 	m = sendKey(m, "enter")
 	if m.view != outlineView || m.cursor != cursor {
 		t.Errorf("Enter in the outline changed view/cursor: view=%d cursor=%d, want unchanged", m.view, m.cursor)
+	}
+}
+
+func TestNewOpensConfiguredDefaultView(t *testing.T) {
+	for _, tc := range []struct {
+		defaultView string
+		want        viewKind
+	}{
+		{"", outlineView}, // no WithConfig: tests' own default
+		{"agenda", agendaView},
+		{"outline", outlineView},
+		{"tags", tagsView},
+		{"calendar", calendarView},
+	} {
+		ws := agendaFixture(t, "* NEXT Do it\n")
+		var m Model
+		if tc.defaultView == "" {
+			m = New(ws)
+		} else {
+			cfg := config.Default()
+			cfg.DefaultView = tc.defaultView
+			m = New(ws, WithConfig(cfg))
+		}
+		if m.view != tc.want {
+			t.Errorf("default_view %q: view = %v, want %v", tc.defaultView, m.view, tc.want)
+		}
+		if len(m.jumpList) != 0 {
+			t.Errorf("default_view %q: jump list = %+v, want empty at startup", tc.defaultView, m.jumpList)
+		}
+	}
+}
+
+func TestBuiltInDefaultViewIsAgenda(t *testing.T) {
+	m := New(agendaFixture(t, "* NEXT Do it\n"), WithConfig(config.Default()))
+	if m.view != agendaView {
+		t.Errorf("view = %v, want agendaView", m.view)
+	}
+}
+
+// TestStartViewsAreViews keeps config.StartViews, which validates
+// default_view, in step with the views' own commands.
+func TestStartViewsAreViews(t *testing.T) {
+	for _, name := range config.StartViews {
+		if _, spec := viewForCommand(name); spec == nil {
+			t.Errorf("config.StartViews lists %q, which isn't a view's command", name)
+		}
 	}
 }

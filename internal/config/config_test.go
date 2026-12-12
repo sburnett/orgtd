@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -27,6 +28,7 @@ org_dir = "/tmp/myorg"
 editor = "emacsclient -t"
 url_formatter = "url2org"
 agenda_window_days = 30
+default_view = "outline"
 inbox_file = "capture.org"
 calendar_file = "my-calendar.org"
 outline_ignore_files = ["archive*.org", "old.org"]
@@ -89,6 +91,7 @@ search_highlight_bg = "#707070"
 		Editor:                  "emacsclient -t",
 		URLFormatter:            "url2org",
 		AgendaWindowDays:        30,
+		DefaultView:             "outline",
 		InboxFile:               "capture.org",
 		CalendarFile:            "my-calendar.org",
 		OutlineIgnoreFiles:      []string{"archive*.org", "old.org"},
@@ -383,6 +386,21 @@ func TestDurationString(t *testing.T) {
 	} {
 		if got := Duration(d).String(); got != want {
 			t.Errorf("Duration(%v).String() = %q, want %q", d, got, want)
+		}
+	}
+}
+
+func TestLoadRejectsUnknownDefaultView(t *testing.T) {
+	for _, v := range []string{"help", "config", "log", "Agenda", "nope"} {
+		path := writeConfig(t, fmt.Sprintf("default_view = %q\n", v))
+		if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "default_view") {
+			t.Errorf("Load(default_view = %q) error = %v, want one naming default_view", v, err)
+		}
+	}
+	for _, v := range StartViews {
+		path := writeConfig(t, fmt.Sprintf("default_view = %q\n", v))
+		if _, err := Load(path); err != nil {
+			t.Errorf("Load(default_view = %q) = %v, want nil", v, err)
 		}
 	}
 }
