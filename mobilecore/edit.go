@@ -283,10 +283,13 @@ func ShiftEntry(groupDir, entryID string, delta int, nowUnix int64, authorName, 
 		if index == 0 {
 			return "", errors.New("mobilecore: there's no entry above this one to move it under")
 		}
-		prev := f.Headlines[index-1]
+		// Its own siblings: a nested entry's index can be past the end
+		// of the file's top-level list.
+		siblings := f.Headlines
 		if h.Parent != nil {
-			prev = h.Parent.Children[index-1]
+			siblings = h.Parent.Children
 		}
+		prev := siblings[index-1]
 		to = append(append(append([]string{}, path[:len(path)-1]...), prev.Title), h.Title)
 		newID = id.sibling(index - 1).child(len(prev.Children)).String()
 	} else {

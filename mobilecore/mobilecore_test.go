@@ -2,6 +2,7 @@ package mobilecore
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -713,6 +714,28 @@ func TestShiftEntryReturnsTheNewIDAndMarksItPending(t *testing.T) {
 	}
 	if st := decode[statusResult](t)(Status(g)); st.PendingStates != 2 {
 		t.Errorf("pendingStates = %d", st.PendingStates)
+	}
+}
+
+// A nested entry further down its list than the file has top-level
+// entries demotes under its own previous sibling (this used to index the
+// top-level list, and panic).
+func TestShiftEntryDemotesAnEntryPastTheTopLevelsLength(t *testing.T) {
+	g, _ := setup(t)
+	chores := findEntry(t, g, "Recurring chores") // work.org:4, one of five top-level entries
+	for i := range 5 {
+		if _, err := AddEntry(g, "work.org", chores.ID, true, captureJSON(t, "TODO", fmt.Sprintf("Chore %d", i)), fixtureNow, "P", "p@x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := findEntry(t, g, "Chore 4") // work.org:4.7
+	id, err := ShiftEntry(g, e.ID, 1, fixtureNow, "P", "p@x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := findEntry(t, g, "Chore 4")
+	if id != "work.org:4.6.0" || after.ID != id || after.Ancestors[len(after.Ancestors)-1] != "Chore 3" {
+		t.Errorf("returned %q, entry %+v", id, after)
 	}
 }
 
