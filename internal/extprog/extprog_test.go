@@ -2,6 +2,7 @@ package extprog
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,7 +15,7 @@ func TestEditorCommandAddsLineArgForKnownEditors(t *testing.T) {
 
 	for _, editorEnv := range []string{"vim", "nvim", "vi", "gvim", "mvim", "emacs", "emacsclient", "nano"} {
 		t.Run(editorEnv, func(t *testing.T) {
-			cmd := EditorCommand(editorEnv, "/tmp/x.org", before, NoPlacement)
+			cmd := EditorCommand(editorEnv, "/tmp/x.org", before, NoPlacement, "")
 			if len(cmd.Args) < 3 {
 				t.Fatalf("Args = %v, want at least [name, +N, path]", cmd.Args)
 			}
@@ -33,7 +34,7 @@ func TestEditorCommandAddsLineArgForKnownEditors(t *testing.T) {
 func TestEditorCommandSkipsLineArgForUnknownEditors(t *testing.T) {
 	for _, editorEnv := range []string{"code --wait", "subl", "nvim-but-not-really", "cat"} {
 		t.Run(editorEnv, func(t *testing.T) {
-			cmd := EditorCommand(editorEnv, "/tmp/x.org", "# a\n# b\n", NoPlacement)
+			cmd := EditorCommand(editorEnv, "/tmp/x.org", "# a\n# b\n", NoPlacement, "")
 			for _, a := range cmd.Args {
 				if strings.HasPrefix(a, "+") {
 					t.Errorf("Args = %v, unexpectedly contains a +N line argument", cmd.Args)
@@ -116,7 +117,7 @@ func TestEditorCommandExpandsHomeInEditorPath(t *testing.T) {
 	if err != nil {
 		t.Skip("no home directory available")
 	}
-	cmd := EditorCommand("~/bin/myeditor --wait", "/tmp/x.org", "", NoPlacement)
+	cmd := EditorCommand("~/bin/myeditor --wait", "/tmp/x.org", "", NoPlacement, "")
 	want := filepath.Join(home, "bin/myeditor")
 	if cmd.Args[0] != want {
 		t.Errorf("Args[0] = %q, want %q (expanded)", cmd.Args[0], want)
@@ -127,7 +128,7 @@ func TestEditorCommandExpandsHomeInEditorPath(t *testing.T) {
 }
 
 func TestEditorCommandHandlesQuotedArgument(t *testing.T) {
-	cmd := EditorCommand(`myeditor --template "a template" -x`, "/tmp/x.org", "", NoPlacement)
+	cmd := EditorCommand(`myeditor --template "a template" -x`, "/tmp/x.org", "", NoPlacement, "")
 	want := []string{"myeditor", "--template", "a template", "-x", "/tmp/x.org"}
 	if len(cmd.Args) != len(want) {
 		t.Fatalf("Args = %#v, want %#v", cmd.Args, want)
@@ -140,7 +141,7 @@ func TestEditorCommandHandlesQuotedArgument(t *testing.T) {
 }
 
 func TestEditorCommandPreservesExtraArgsAndOrder(t *testing.T) {
-	cmd := EditorCommand("emacs -nw --debug-init", "/tmp/x.org", "# one line\n", NoPlacement)
+	cmd := EditorCommand("emacs -nw --debug-init", "/tmp/x.org", "# one line\n", NoPlacement, "")
 	want := []string{"emacs", "-nw", "--debug-init", "+2", "/tmp/x.org"}
 	if len(cmd.Args) != len(want) {
 		t.Fatalf("Args = %v, want %v", cmd.Args, want)
@@ -153,7 +154,7 @@ func TestEditorCommandPreservesExtraArgsAndOrder(t *testing.T) {
 }
 
 func TestEditorCommandDefaultsToVimWhenEditorUnset(t *testing.T) {
-	cmd := EditorCommand("", "/tmp/x.org", "# a\n", NoPlacement)
+	cmd := EditorCommand("", "/tmp/x.org", "# a\n", NoPlacement, "")
 	if cmd.Args[0] != "vim" {
 		t.Errorf("Args[0] = %q, want vim (the default)", cmd.Args[0])
 	}
@@ -191,7 +192,7 @@ func TestCursorArgNoPlacementIsAlwaysBareEvenForVim(t *testing.T) {
 func TestEditorCommandCaretPlacementForVim(t *testing.T) {
 	// "before" is 3 lines of context, so the real content starts on line 4.
 	before := "# inbox.org\n#\n# * some parent\n"
-	cmd := EditorCommand("vim", "/tmp/x.org", before, Placement{Caret: true, Line: 1, Col: 5})
+	cmd := EditorCommand("vim", "/tmp/x.org", before, Placement{Caret: true, Line: 1, Col: 5}, "")
 	lineArg := cmd.Args[len(cmd.Args)-2]
 	if want := "+call cursor(4,5)"; lineArg != want {
 		t.Errorf("line arg = %q, want %q", lineArg, want)
@@ -233,7 +234,7 @@ func TestEditorCommandLineNumberMatchesContextLength(t *testing.T) {
 		{"# one\n# two\n# three\n# four\n# five\n", "+6"},
 	}
 	for _, c := range cases {
-		cmd := EditorCommand("vim", "/tmp/x.org", c.before, NoPlacement)
+		cmd := EditorCommand("vim", "/tmp/x.org", c.before, NoPlacement, "")
 		got := cmd.Args[len(cmd.Args)-2]
 		if got != c.want {
 			t.Errorf("EditorCommand with %d context lines: line arg = %q, want %q",
@@ -319,4 +320,81 @@ func writeScript(t *testing.T, body string) string {
 func writeBatchScript(t *testing.T, body string) string {
 	t.Helper()
 	return writeScript(t, "while IFS= read -r line; do\n"+body+"\ndone")
+}
+
+func TestEditorCommandPreloadsPasteRegisterForVimFamily(t *testing.T) {
+	for _, editorEnv := range []string{"vim", "nvim", "vi", "gvim -f", "mvim"} {
+		cmd := EditorCommand(editorEnv, "/tmp/x.org", "", NoPlacement, "/tmp/x.paste.txt")
+		want := `+call setreg('"', readfile('/tmp/x.paste.txt'), 'l')`
+		if got := cmd.Args[len(cmd.Args)-2]; got != want {
+			t.Errorf("%s: paste arg = %q, want %q (Args %v)", editorEnv, got, want, cmd.Args)
+		}
+		if got := cmd.Args[len(cmd.Args)-3]; got != "+1" {
+			t.Errorf("%s: cursor arg = %q, want it kept ahead of the paste arg", editorEnv, got)
+		}
+	}
+}
+
+func TestEditorCommandIgnoresPasteFileForOtherEditors(t *testing.T) {
+	for _, editorEnv := range []string{"emacs", "nano", "code --wait"} {
+		cmd := EditorCommand(editorEnv, "/tmp/x.org", "", NoPlacement, "/tmp/x.paste.txt")
+		for _, a := range cmd.Args {
+			if strings.Contains(a, "setreg") {
+				t.Errorf("%s: Args = %v, unexpectedly preload a register", editorEnv, cmd.Args)
+			}
+		}
+	}
+}
+
+func TestPasteArgDoublesSingleQuotes(t *testing.T) {
+	want := `+call setreg('"', readfile('/tmp/it''s/x.paste.txt'), 'l')`
+	if got := PasteArg("/tmp/it's/x.paste.txt"); got != want {
+		t.Errorf("PasteArg = %q, want %q", got, want)
+	}
+}
+
+func TestIsVimFamily(t *testing.T) {
+	for env, want := range map[string]bool{"": true, "vim": true, "/usr/local/bin/nvim": true, "gvim -f": true, "emacsclient -t": false, "code --wait": false} {
+		if got := IsVimFamily(env); got != want {
+			t.Errorf("IsVimFamily(%q) = %v, want %v", env, got, want)
+		}
+	}
+}
+
+// TestPasteArgWorksInRealVim runs the generated argument in an actual
+// vim (and nvim, if installed) and pastes from the unnamed register, so
+// a change in how either parses it is caught.
+func TestPasteArgWorksInRealVim(t *testing.T) {
+	for _, editor := range []string{"vim", "nvim"} {
+		t.Run(editor, func(t *testing.T) {
+			bin, err := exec.LookPath(editor)
+			if err != nil {
+				t.Skipf("%s not installed", editor)
+			}
+			dir := filepath.Join(t.TempDir(), "it's here")
+			if err := os.Mkdir(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			paste := filepath.Join(dir, "x.paste.txt")
+			if err := os.WriteFile(paste, []byte("TODO First\nbody 'quoted' \"too\"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			out := filepath.Join(dir, "out.org")
+			if err := os.WriteFile(out, []byte("existing\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"-u", "NONE", "-i", "NONE", "-n", "-Es"}
+			if editor == "nvim" {
+				args = []string{"--clean", "-n", "--headless", "-Es"}
+			}
+			args = append(args, PasteArg(paste), "+normal! p", "+wq", out)
+			if b, err := exec.Command(bin, args...).CombinedOutput(); err != nil {
+				t.Fatalf("%s %v: %v\n%s", bin, args, err, b)
+			}
+			got, _ := os.ReadFile(out)
+			if want := "existing\nTODO First\nbody 'quoted' \"too\"\n"; string(got) != want {
+				t.Errorf("after p: %q, want %q", got, want)
+			}
+		})
+	}
 }

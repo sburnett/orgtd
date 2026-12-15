@@ -25,11 +25,12 @@ import (
 // for a new entry (o/O, capture), the only way one reaches $EDITOR —
 // rather than being applied to target directly.
 type editFinishedMsg struct {
-	path   string
-	target *org.Headline
-	resume bool
-	cmd    *exec.Cmd // the editor process, for execlog.LogCompleted (its Process field is only populated once tea.ExecProcess has actually started it)
-	err    error
+	path      string
+	pasteFile string // the file preloading vim's unnamed register (see writePasteFile), removed once the editor exits; "" if none
+	target    *org.Headline
+	resume    bool
+	cmd       *exec.Cmd // the editor process, for execlog.LogCompleted (its Process field is only populated once tea.ExecProcess has actually started it)
+	err       error
 }
 
 // startEdit ("i") puts the current entry into insert mode (see
@@ -133,7 +134,7 @@ type fileEditFinishedMsg struct {
 // this — the editor already wrote the change directly to disk, so
 // there's no in-memory action to record or revert.
 func (m *Model) startEditFile(f *org.File) tea.Cmd {
-	editorCmd := extprog.EditorCommand(m.editorCommand(), f.Path, "", extprog.NoPlacement)
+	editorCmd := extprog.EditorCommand(m.editorCommand(), f.Path, "", extprog.NoPlacement, "")
 	return tea.ExecProcess(editorCmd, func(err error) tea.Msg {
 		return fileEditFinishedMsg{target: f, cmd: editorCmd, err: err}
 	})
@@ -271,11 +272,47 @@ func (m *Model) launchEditorText(h *org.Headline, entry string, ctx *insertConte
 		return nil
 	}
 
-	editorCmd := extprog.EditorCommand(m.editorCommand(), path, "", placement)
+	pasteFile := m.writePasteFile(path)
+	editorCmd := extprog.EditorCommand(m.editorCommand(), path, "", placement, pasteFile)
 
 	return tea.ExecProcess(editorCmd, func(err error) tea.Msg {
-		return editFinishedMsg{path: path, target: h, resume: resume, cmd: editorCmd, err: err}
+		return editFinishedMsg{path: path, pasteFile: pasteFile, target: h, resume: resume, cmd: editorCmd, err: err}
 	})
+}
+
+// registerPasteText is what orgtd's unnamed register holds, as text a
+// p in $EDITOR's buffer pastes: each entry the way ctrl-g's buffer shows
+// one (see entryEditText) — no bullet, dedented, children left out —
+// one after another. "" if the register is empty.
+func (m Model) registerPasteText() string {
+	parts := make([]string, 0, len(m.register))
+	for _, h := range m.register {
+		parts = append(parts, entryEditText(h))
+	}
+	return strings.Join(parts, "\n")
+}
+
+// writePasteFile writes registerPasteText next to the scratch buffer at
+// path, for EditorCommand to load into vim's unnamed register (see
+// extprog.PasteArg), and returns its path — or "" if the editor isn't
+// vim-family, the register is empty, or the file couldn't be written
+// (said in m.message; the edit goes ahead without it). finishEdit
+// removes it once the editor exits.
+func (m *Model) writePasteFile(path string) string {
+	if !extprog.IsVimFamily(m.editorCommand()) {
+		return ""
+	}
+	text := m.registerPasteText()
+	if text == "" {
+		return ""
+	}
+	pasteFile := strings.TrimSuffix(path, ".org") + ".paste.txt"
+	if err := os.WriteFile(pasteFile, []byte(text+"\n"), 0o644); err != nil {
+		os.Remove(pasteFile)
+		m.message = fmt.Sprintf("Could not preload vim's paste register: %v", err)
+		return ""
+	}
+	return pasteFile
 }
 
 // editEntryContext builds the git-commit-style comment trailer for both
@@ -416,6 +453,9 @@ func isBlankHeadlineTitle(title string) bool {
 // from the editor is ever lost or discarded by mistake.
 func (m Model) finishEdit(msg editFinishedMsg) (tea.Model, tea.Cmd) {
 	execlog.LogCompleted(m.execLog, msg.cmd, msg.err)
+	if msg.pasteFile != "" {
+		os.Remove(msg.pasteFile)
+	}
 
 	var data []byte
 	err := msg.err

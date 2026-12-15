@@ -80,6 +80,27 @@ func CursorArg(editorBase string, startLine int, p Placement) string {
 	return fmt.Sprintf("+%d", line)
 }
 
+// IsVimFamily reports whether editorEnv ($EDITOR's value; "vim" if
+// empty, as EditorCommand treats it) names a vim-family editor (see
+// vimFamily) — one EditorCommand can preload a paste register for.
+func IsVimFamily(editorEnv string) bool {
+	fields := ParseCommand(editorEnv)
+	if len(fields) == 0 {
+		return true
+	}
+	return vimFamily[filepath.Base(fields[0])]
+}
+
+// PasteArg returns the "+..." argument that loads the lines of the file
+// at pasteFile into vim's unnamed register, linewise, so a bare p/P
+// pastes them. The path goes inside a vim single-quoted string, where
+// the only special character is ' itself, which is doubled. The argument is
+// passed to the editor directly, not through a shell, so nothing else
+// needs quoting.
+func PasteArg(pasteFile string) string {
+	return fmt.Sprintf(`+call setreg('"', readfile('%s'), 'l')`, strings.ReplaceAll(pasteFile, "'", "''"))
+}
+
 // EditorCommand builds the *exec.Cmd for opening path in the editor
 // named by editorEnv ($EDITOR's value; "vim" if empty), splitting off
 // any extra words as leading arguments (e.g. "code --wait"). For an
@@ -88,8 +109,10 @@ func CursorArg(editorBase string, startLine int, p Placement) string {
 // content — or, for a vim-family editor with placement other than
 // NoPlacement, at a specific column within it (before is the context text written ahead of it in the
 // file; its newline count is exactly the 1-based line the real content
-// starts on).
-func EditorCommand(editorEnv, path, before string, placement Placement) *exec.Cmd {
+// starts on). For a vim-family editor, a non-empty pasteFile also
+// preloads vim's unnamed register with that file's lines (see
+// PasteArg); any other editor ignores it.
+func EditorCommand(editorEnv, path, before string, placement Placement, pasteFile string) *exec.Cmd {
 	fields := ParseCommand(editorEnv)
 	if len(fields) == 0 {
 		fields = []string{"vim"}
@@ -99,6 +122,9 @@ func EditorCommand(editorEnv, path, before string, placement Placement) *exec.Cm
 	if editorsWithLineArg[base] {
 		startLine := strings.Count(before, "\n") + 1
 		args = append(args, CursorArg(base, startLine, placement))
+	}
+	if pasteFile != "" && vimFamily[base] {
+		args = append(args, PasteArg(pasteFile))
 	}
 	args = append(args, path)
 	return exec.Command(fields[0], args...)
