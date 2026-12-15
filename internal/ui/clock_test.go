@@ -81,7 +81,7 @@ func TestWithClockDecidesWhichMeetingIsInProgress(t *testing.T) {
 	morning := time.Date(2031, 3, 14, 9, 30, 0, 0, time.Local)
 	afternoon := time.Date(2031, 3, 14, 14, 30, 0, 0, time.Local)
 	build := func() *org.File {
-		return &org.File{Path: "calendar.org", Headlines: []*org.Headline{
+		return &org.File{Path: ".calendar.org", Headlines: []*org.Headline{
 			oneOffCalendarEventHeadline("am", "Morning sync", time.Date(2031, 3, 14, 9, 0, 0, 0, time.Local), time.Date(2031, 3, 14, 10, 0, 0, 0, time.Local)),
 			oneOffCalendarEventHeadline("pm", "Afternoon sync", time.Date(2031, 3, 14, 14, 0, 0, 0, time.Local), time.Date(2031, 3, 14, 15, 0, 0, 0, time.Local)),
 		}}

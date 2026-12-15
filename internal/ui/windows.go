@@ -21,7 +21,12 @@ import (
 // (see withWindow).
 type window struct {
 	view viewKind
-	rows []row
+	// scope is the file or folder pathView shows, relative to the org
+	// directory (see scopeShows): "" or "." for the org directory
+	// itself. Kept while other views are showing, so switching back
+	// returns to it.
+	scope string
+	rows  []row
 
 	cursor int
 	offset int // index of the first visible row (for scrolling)

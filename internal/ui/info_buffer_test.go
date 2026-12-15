@@ -76,7 +76,7 @@ func TestInfoBufferMeetingSectionShowsTimeForSelfEvent(t *testing.T) {
 	calHeadline := calendarEventHeadline("abc123", start, start.Add(time.Hour))
 	calHeadline.Title = "Q3 planning sync"
 	ws.Files = append(ws.Files, &org.File{
-		Path:      filepath.Join(ws.Dir, "calendar.org"),
+		Path:      filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{calHeadline},
 	})
 	m := New(ws)

@@ -24,7 +24,7 @@ type snippetEntry struct {
 func (m *Model) snippetEntries(start time.Time) []snippetEntry {
 	var entries []snippetEntry
 	for _, f := range m.ws.Files {
-		if m.isNonOutlineFile(f) {
+		if m.isSpecialFile(f) {
 			continue
 		}
 		org.Walk(f.Headlines, func(h *org.Headline) {

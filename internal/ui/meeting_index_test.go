@@ -22,7 +22,7 @@ func TestMeetingIndexIsBuiltOncePerWorkspaceState(t *testing.T) {
 	other := &org.Headline{Level: 1, Title: "Unrelated chore", Tags: []string{"@bob"}}
 	projects := &org.File{Path: "projects.org", Headlines: []*org.Headline{item, other}}
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}},
 		projects,
 	)
 	m := New(ws)
@@ -65,7 +65,7 @@ func TestMeetingIndexWorksWithoutACache(t *testing.T) {
 	meeting.Tags = []string{"@alice"}
 	item := &org.Headline{Level: 1, Title: "Prep slides", Tags: []string{"@alice"}}
 	m := Model{ws: meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{item}},
 	)}
 

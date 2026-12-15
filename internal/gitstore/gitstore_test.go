@@ -15,6 +15,7 @@ import (
 	"github.com/gofrs/flock"
 
 	"github.com/sburnett/orgtd/internal/org"
+	"github.com/sburnett/orgtd/internal/workspace"
 )
 
 // newRepo makes an empty repository on branch main in a temp dir, with
@@ -42,7 +43,7 @@ func newRepo(t *testing.T, initial map[string]string) string {
 
 func open(t *testing.T, dir string) *Store {
 	t.Helper()
-	s, err := Open(dir, "main", nil, org.DefaultKeywords())
+	s, err := Open(dir, "main", workspace.Filter{}, org.DefaultKeywords())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +111,7 @@ func gitCheck(t *testing.T, dir string) {
 }
 
 func TestOpenRefusesNonRepository(t *testing.T) {
-	_, err := Open(t.TempDir(), "main", nil, org.DefaultKeywords())
+	_, err := Open(t.TempDir(), "main", workspace.Filter{}, org.DefaultKeywords())
 	if !errors.Is(err, ErrNoGitDir) {
 		t.Errorf("Open = %v, want ErrNoGitDir", err)
 	}
@@ -122,7 +123,7 @@ func TestOpenRefusesRepositorySubdirectory(t *testing.T) {
 	if err := os.Mkdir(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_, err := Open(sub, "main", nil, org.DefaultKeywords())
+	_, err := Open(sub, "main", workspace.Filter{}, org.DefaultKeywords())
 	if !errors.Is(err, ErrNotRepo) || errors.Is(err, ErrNoGitDir) || !strings.Contains(err.Error(), "inside the repository at "+dir) {
 		t.Errorf("Open = %v, want ErrNotRepo (not ErrNoGitDir) naming the repository at %s", err, dir)
 	}
@@ -133,7 +134,7 @@ func TestOpenRefusesGitFile(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: /elsewhere/.git/worktrees/org\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := Open(dir, "main", nil, org.DefaultKeywords())
+	_, err := Open(dir, "main", workspace.Filter{}, org.DefaultKeywords())
 	if !errors.Is(err, ErrNotRepo) || errors.Is(err, ErrNoGitDir) || !strings.Contains(err.Error(), "/elsewhere/.git/worktrees/org") {
 		t.Errorf("Open = %v, want ErrNotRepo (not ErrNoGitDir) quoting the .git file", err)
 	}
@@ -144,7 +145,7 @@ func TestOpenReportsGoGitError(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_, err := Open(dir, "main", nil, org.DefaultKeywords())
+	_, err := Open(dir, "main", workspace.Filter{}, org.DefaultKeywords())
 	if !errors.Is(err, ErrNotRepo) || errors.Is(err, ErrNoGitDir) || !strings.Contains(err.Error(), "go-git can't open") {
 		t.Errorf("Open = %v, want ErrNotRepo (not ErrNoGitDir) with go-git's reason", err)
 	}
@@ -158,7 +159,7 @@ func TestOpenReftableHint(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q", "-b", "main", "--ref-format=reftable", dir).CombinedOutput(); err != nil {
 		t.Skipf("this git can't make a reftable repository: %v\n%s", err, out)
 	}
-	_, err := Open(dir, "main", nil, org.DefaultKeywords())
+	_, err := Open(dir, "main", workspace.Filter{}, org.DefaultKeywords())
 	want := "git -C " + dir + " refs migrate --ref-format=files"
 	if !errors.Is(err, ErrNotRepo) || !strings.Contains(err.Error(), want) {
 		t.Fatalf("Open = %v, want ErrNotRepo suggesting %q", err, want)
@@ -201,7 +202,7 @@ func TestOpenReftableHintOnlyWhenSure(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			_, err = Open(dir, "main", nil, org.DefaultKeywords())
+			_, err = Open(dir, "main", workspace.Filter{}, org.DefaultKeywords())
 			if !errors.Is(err, ErrNotRepo) {
 				t.Fatalf("Open = %v, want ErrNotRepo", err)
 			}
@@ -421,16 +422,62 @@ func TestIgnoredFilesAreWrittenNotCommitted(t *testing.T) {
 	}
 }
 
+func TestNestedFilesAreSavedAndCommittedAsOutsideEdits(t *testing.T) {
+	dir := newRepo(t, map[string]string{"todo.org": "* a\n"})
+	writeDisk(t, dir, ".gitignore", ".calendar.org\n")
+	writeDisk(t, dir, "projects/.gitignore", "draft.org\n")
+	s := open(t, dir)
+	base := head(t, s)
+	res, err := s.Save(base, []Edit{
+		{Path: "projects/house/roof.org", Content: []byte("* roof\n")},
+		{Path: ".calendar.org", Content: []byte("* meeting\n"), Force: true},
+	}, "save")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Head == base || string(res.Files["projects/house/roof.org"]) != "* roof\n" {
+		t.Fatalf("Save = %+v, want projects/house/roof.org committed", res)
+	}
+	if _, ok := res.Files[".calendar.org"]; ok {
+		t.Errorf("the ignored .calendar.org was committed")
+	}
+	if got := readDisk(t, dir, ".calendar.org"); got != "* meeting\n" {
+		t.Errorf(".calendar.org on disk = %q", got)
+	}
+
+	// Outside edits deep in the tree are picked up too, minus what a
+	// nested .gitignore ignores and what's outside the managed folders.
+	writeDisk(t, dir, "projects/house/roof.org", "* roof, fixed\n")
+	writeDisk(t, dir, "projects/draft.org", "* ignored\n")
+	writeDisk(t, dir, "a/b/c.org", "* deep\n")
+	writeDisk(t, dir, ".hidden/x.org", "* hidden\n")
+	res, err = s.CommitOutsideEdits()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range map[string]string{"projects/house/roof.org": "* roof, fixed\n", "a/b/c.org": "* deep\n"} {
+		if got := string(res.Files[rel]); got != want {
+			t.Errorf("%s = %q, want %q", rel, got, want)
+		}
+	}
+	for _, rel := range []string{"projects/draft.org", ".hidden/x.org"} {
+		if _, ok := res.Files[rel]; ok {
+			t.Errorf("%s was committed", rel)
+		}
+	}
+}
+
 func TestOutlineIgnoreFilesAreNotManaged(t *testing.T) {
 	dir := newRepo(t, nil)
-	s, err := Open(dir, "main", []string{"archive*.org"}, org.DefaultKeywords())
+	s, err := Open(dir, "main", workspace.Filter{Ignore: []string{"archive*.org"}, Skip: []string{"scratch"}}, org.DefaultKeywords())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
 	for rel, want := range map[string]bool{
-		"todo.org": true, "reference/x.org": true, "archive2025.org": false,
-		"scratch/2026/x.org": false, "notes.txt": false, ".hidden.org": false,
+		"todo.org": true, "reference/x.org": true, "a/b/c/deep.org": true, ".calendar.org": true,
+		"archive2025.org": false, "a/archive2025.org": false, "scratch/2026/x.org": false,
+		"notes.txt": false, ".git/x.org": false, ".hidden/x.org": false, ".#todo.org": false,
 	} {
 		if got := s.IsManaged(rel); got != want {
 			t.Errorf("IsManaged(%q) = %v, want %v", rel, got, want)
@@ -624,7 +671,7 @@ func TestConcurrentSaves(t *testing.T) {
 
 func TestCloseRemovesInstanceLockFile(t *testing.T) {
 	dir := newRepo(t, nil)
-	s, err := Open(dir, "main", nil, org.DefaultKeywords())
+	s, err := Open(dir, "main", workspace.Filter{}, org.DefaultKeywords())
 	if err != nil {
 		t.Fatal(err)
 	}

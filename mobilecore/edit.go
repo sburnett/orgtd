@@ -36,7 +36,7 @@ func SetState(groupDir, entryID, keyword, note string, nowUnix int64, authorName
 		return err
 	}
 	rel := l.rel(f)
-	if l.ws.IsReference(f) {
+	if l.isReference(f) {
 		return errors.New("mobilecore: reference material has no TODO state")
 	}
 	if keyword != "" {
@@ -103,7 +103,7 @@ func EditEntry(groupDir, entryID, editJSON string, nowUnix int64, authorName, au
 	rel := l.rel(f)
 	keyword := form.Keyword
 	if keyword != h.Keyword {
-		if l.ws.IsReference(f) {
+		if l.isReference(f) {
 			return errors.New("mobilecore: reference material has no TODO state")
 		}
 		if keyword != "" && !l.knownKeyword(keyword) {
@@ -195,7 +195,7 @@ func AddEntry(groupDir, file, parentID string, last bool, captureJSON string, no
 	if rel != file {
 		return "", fmt.Errorf("mobilecore: entry %q isn't in %q", parentID, file)
 	}
-	ref := l.ws.IsReference(f)
+	ref := l.isReference(f)
 	if !ref && !l.isOutlineFile(f) {
 		return "", fmt.Errorf("mobilecore: %s isn't part of the outline", rel)
 	}
@@ -234,7 +234,7 @@ func DeleteEntry(groupDir, entryID string, nowUnix int64, authorName, authorEmai
 		return err
 	}
 	rel := l.rel(f)
-	if !l.ws.IsReference(f) && !l.isOutlineFile(f) {
+	if !l.isReference(f) && !l.isOutlineFile(f) {
 		return fmt.Errorf("mobilecore: %s isn't part of the outline", rel)
 	}
 	if gitsync.UnionMerged(repoDir(groupDir), rel) {
@@ -269,7 +269,7 @@ func ShiftEntry(groupDir, entryID string, delta int, nowUnix int64, authorName, 
 		return "", err
 	}
 	rel := l.rel(f)
-	if !l.ws.IsReference(f) && !l.isOutlineFile(f) {
+	if !l.isReference(f) && !l.isOutlineFile(f) {
 		return "", fmt.Errorf("mobilecore: %s isn't part of the outline", rel)
 	}
 	if gitsync.UnionMerged(repoDir(groupDir), rel) {
@@ -334,7 +334,7 @@ func MoveEntry(groupDir, entryID, anchorID string, after bool, nowUnix int64, au
 		return "", errors.New("mobilecore: entries can only move among their siblings")
 	}
 	rel := l.rel(f)
-	if !l.ws.IsReference(f) && !l.isOutlineFile(f) {
+	if !l.isReference(f) && !l.isOutlineFile(f) {
 		return "", fmt.Errorf("mobilecore: %s isn't part of the outline", rel)
 	}
 	if gitsync.UnionMerged(repoDir(groupDir), rel) {
@@ -393,7 +393,7 @@ func MoveEntryToFile(groupDir, entryID, destFile, anchorID string, after bool, n
 	}
 	for _, x := range []*org.File{f, df} {
 		rel := l.rel(x)
-		if !l.ws.IsReference(x) && !l.isOutlineFile(x) {
+		if !l.isReference(x) && !l.isOutlineFile(x) {
 			return "", fmt.Errorf("mobilecore: %s isn't part of the outline", rel)
 		}
 		if gitsync.UnionMerged(repoDir(groupDir), rel) {
@@ -449,7 +449,7 @@ func AddEntryBeside(groupDir, entryID string, after bool, captureJSON string, no
 		return "", err
 	}
 	rel := l.rel(f)
-	ref := l.ws.IsReference(f)
+	ref := l.isReference(f)
 	if !ref && !l.isOutlineFile(f) {
 		return "", fmt.Errorf("mobilecore: %s isn't part of the outline", rel)
 	}

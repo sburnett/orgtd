@@ -41,9 +41,23 @@ func (s *Store) managedFiles(repo *git.Repository, tree plumbing.Hash) (files, e
 	if err != nil {
 		return nil, fmt.Errorf("reading tree %s: %w", tree, err)
 	}
-	read := func(prefix string, t *object.Tree) error {
+	var read func(prefix string, t *object.Tree) error
+	read = func(prefix string, t *object.Tree) error {
 		for _, e := range t.Entries {
 			rel := prefix + e.Name
+			if e.Mode == filemode.Dir {
+				if !s.filter.ScansDir(rel) {
+					continue
+				}
+				sub, err := repo.TreeObject(e.Hash)
+				if err != nil {
+					return err
+				}
+				if err := read(rel+"/", sub); err != nil {
+					return err
+				}
+				continue
+			}
 			if !e.Mode.IsFile() || !s.IsManaged(rel) {
 				continue
 			}
@@ -57,17 +71,6 @@ func (s *Store) managedFiles(repo *git.Repository, tree plumbing.Hash) (files, e
 	}
 	if err := read("", t); err != nil {
 		return nil, err
-	}
-	for _, e := range t.Entries {
-		if e.Name == "reference" && e.Mode == filemode.Dir {
-			sub, err := repo.TreeObject(e.Hash)
-			if err != nil {
-				return nil, err
-			}
-			if err := read("reference/", sub); err != nil {
-				return nil, err
-			}
-		}
 	}
 	return out, nil
 }
@@ -122,7 +125,7 @@ func blobHash(data []byte) plumbing.Hash {
 
 // editTree returns the hash of tree with changes applied: each path gets
 // the given content, or is removed if its content is nil. Paths may be
-// nested ("reference/x.org"). A directory left empty is removed. The
+// nested ("projects/x.org"). A directory left empty is removed. The
 // zero hash stands for an empty tree, in and out alike.
 func editTree(repo *git.Repository, tree plumbing.Hash, changes map[string][]byte) (plumbing.Hash, error) {
 	var entries []object.TreeEntry

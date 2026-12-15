@@ -1,20 +1,41 @@
 package ui
 
 import (
+	"path"
+
 	"github.com/sburnett/orgtd/internal/org"
 )
 
-// jumpToSource ("Enter" on an agenda or tagsView row) switches to
-// outline view with the cursor on that row's real headline. A no-op on a
-// row with no headline of its own (a section header).
+// jumpToSource ("Enter" on an agenda or tagsView row) switches to the
+// folder holding that row's real headline (see showFileOf), with the
+// cursor on it. A no-op on a row with no headline of its own (a section
+// header).
 func (m *Model) jumpToSource() {
 	h := m.currentHeadline()
 	if h == nil {
 		return
 	}
-	m.switchToView(outlineView)
+	m.pushJump()
+	m.showFileOf(h)
 	m.revealRow(row{headline: h})
 	m.focusHeadline(h)
+}
+
+// showFileOf switches to pathView on the folder holding h's file (see
+// homeScope), unless pathView is already showing that file — for
+// whatever needs h on screen when the current view may not list it (a
+// mark, the review target, a fresh capture). It doesn't touch the jump
+// list; callers that should push a jump do so first. A no-op if h is in
+// no loaded file.
+func (m *Model) showFileOf(h *org.Headline) {
+	f := m.ws.FileOf(h)
+	if f == nil {
+		return
+	}
+	if m.view == pathView && m.scopeShows(m.scope, f) {
+		return
+	}
+	m.switchToPathNoJump(m.homeScope(f))
 }
 
 // jumpToLinkedSource is Enter in calendarView: on an item linked to a
@@ -47,6 +68,35 @@ func (m *Model) switchToViewNoJump(v viewKind) {
 	m.rebuildRows()
 }
 
+// returnToView switches back, without a jump, to view v — showing scope,
+// if v is pathView.
+func (m *Model) returnToView(v viewKind, scope string) {
+	if v == pathView {
+		m.switchToPathNoJump(scope)
+		return
+	}
+	m.switchToViewNoJump(v)
+}
+
+// switchToPath is switchToView to pathView showing scope (see
+// scopeShows).
+func (m *Model) switchToPath(scope string) {
+	m.pushJump()
+	m.switchToPathNoJump(scope)
+}
+
+func (m *Model) switchToPathNoJump(scope string) {
+	m.scope = cleanScope(scope)
+	m.switchToViewNoJump(pathView)
+}
+
+// cleanScope puts a scope in its one canonical form, so two spellings of
+// the same place compare equal: "." for the org directory, else a clean
+// slash-separated relative path.
+func cleanScope(scope string) string {
+	return path.Clean(scope)
+}
+
 // jumpEntry is one recorded position in the jump list (see pushJump) —
 // the view it was recorded in, plus enough to relocate within that
 // view once restored: headline is nil only for a row with no headline
@@ -54,6 +104,7 @@ func (m *Model) switchToViewNoJump(v viewKind) {
 // used as a fallback the same way focusTarget already does elsewhere.
 type jumpEntry struct {
 	view     viewKind
+	scope    string // pathView's scope, for an entry recorded there
 	headline *org.Headline
 	file     *org.File
 }
@@ -138,7 +189,11 @@ func (m *Model) jumpEntryAt(idx int) (jumpEntry, bool) {
 			f = m.ws.FileOf(h)
 		}
 	}
-	return jumpEntry{view: m.view, headline: h, file: f}, true
+	e := jumpEntry{view: m.view, headline: h, file: f}
+	if m.view == pathView {
+		e.scope = cleanScope(m.scope)
+	}
+	return e, true
 }
 
 // jumpBack ("ctrl-o") moves to the previous position in the jump list,
@@ -217,7 +272,10 @@ func (w *window) forgetJumpsTo(f *org.File) {
 // whatever criteria the view filters on) — same as focusHeadline itself
 // already does, rather than erroring on a stale entry.
 func (m *Model) restoreJumpEntry(entry jumpEntry) {
-	if m.view != entry.view {
+	switch {
+	case entry.view == pathView && (m.view != pathView || cleanScope(m.scope) != entry.scope):
+		m.switchToPathNoJump(entry.scope)
+	case m.view != entry.view:
 		m.switchToViewNoJump(entry.view)
 	}
 	m.focusTarget(entry.headline, entry.file)

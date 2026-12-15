@@ -13,6 +13,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 
 	"github.com/sburnett/orgtd/internal/org"
+	"github.com/sburnett/orgtd/internal/workspace"
 )
 
 // branchFrom commits changes (nil content: delete) on top of parent and
@@ -411,7 +412,7 @@ func TestApplyBranchLeavesUnmanagedChangesAlone(t *testing.T) {
 
 func TestApplyBranchRefusesOtherBranch(t *testing.T) {
 	dir := newRepo(t, map[string]string{"inbox.org": "* a\n"})
-	s, err := Open(dir, "trunk", nil, org.DefaultKeywords())
+	s, err := Open(dir, "trunk", workspace.Filter{}, org.DefaultKeywords())
 	if err != nil {
 		t.Fatal(err)
 	}

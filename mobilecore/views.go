@@ -61,7 +61,7 @@ func Outline(groupDir string, showClosed bool, nowUnix int64) (string, error) {
 	keep := func(h *org.Headline) bool { return showClosed || !orgdate.StaleClosed(h, t, after) }
 	res := outlineResult{Files: []outlineFile{}, Reference: []outlineFile{}}
 	for _, f := range l.ws.Files {
-		ref := l.ws.IsReference(f)
+		ref := l.isReference(f)
 		if !ref && !l.isOutlineFile(f) {
 			continue
 		}
@@ -101,7 +101,7 @@ func Search(groupDir, query string) (string, error) {
 		return toJSON(res)
 	}
 	for _, f := range l.ws.Files {
-		if !l.ws.IsReference(f) && !l.isOutlineFile(f) {
+		if !l.isReference(f) && !l.isOutlineFile(f) {
 			continue
 		}
 		org.Walk(f.Headlines, func(h *org.Headline) {
@@ -168,7 +168,7 @@ func EntryText(groupDir, entryID string, showClosed bool, nowUnix int64) (string
 		return "", err
 	}
 	var keep func(*org.Headline) bool
-	if !showClosed && !l.ws.IsReference(f) {
+	if !showClosed && !l.isReference(f) {
 		t := now(nowUnix)
 		after := time.Duration(l.cfg.HideClosedAfter)
 		keep = func(h *org.Headline) bool { return !orgdate.StaleClosed(h, t, after) }

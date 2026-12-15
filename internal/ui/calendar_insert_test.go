@@ -38,7 +38,7 @@ func TestCalendarOOnEventRowCapturesToInboxAndAttaches(t *testing.T) {
 		now := time.Now()
 		event := calendarEventHeadline("abc123", now, now.Add(time.Hour))
 		ws.Files = append(ws.Files, &org.File{
-			Path:      filepath.Join(ws.Dir, "calendar.org"),
+			Path:      filepath.Join(ws.Dir, ".calendar.org"),
 			Headlines: []*org.Headline{event},
 		})
 		m := New(ws)
@@ -87,7 +87,7 @@ func TestCalendarOOCapturePlusAttachIsOneUndoStep(t *testing.T) {
 	now := time.Now()
 	event := calendarEventHeadline("abc123", now, now.Add(time.Hour))
 	ws.Files = append(ws.Files, &org.File{
-		Path:      filepath.Join(ws.Dir, "calendar.org"),
+		Path:      filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{event},
 	})
 	m := New(ws)
@@ -134,7 +134,7 @@ func TestCalendarOOStaysInCalendarViewFocusedOnNewEntry(t *testing.T) {
 	now := time.Now()
 	event := calendarEventHeadline("abc123", now, now.Add(time.Hour))
 	ws.Files = append(ws.Files, &org.File{
-		Path:      filepath.Join(ws.Dir, "calendar.org"),
+		Path:      filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{event},
 	})
 	m := New(ws)
@@ -144,7 +144,7 @@ func TestCalendarOOStaysInCalendarViewFocusedOnNewEntry(t *testing.T) {
 	m = sendKey(m, "O")
 	// calendarView can't list the new entry until it's attached, so it's
 	// typed in place in the outline meanwhile.
-	if m.view != outlineView || m.currentHeadline() != m.ins.target {
+	if m.view != pathView || m.currentHeadline() != m.ins.target {
 		t.Fatalf("while typing: view %v, cursor on %v; want the outline, on the new entry", m.view, m.currentHeadline())
 	}
 	cand, ok := meetings.FromEvent(event)
@@ -177,7 +177,7 @@ func TestCalendarOOnLinkedItemAttachesToItsOwnEvent(t *testing.T) {
 	event := recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now, now.Add(30*time.Minute))
 	linked := linkedToRecurringMeetings("Discuss rollout plan", "series-standup")
 	ws.Files = append(ws.Files,
-		&org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}},
+		&org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}},
 		&org.File{Path: filepath.Join(ws.Dir, "projects.org"), Headlines: []*org.Headline{linked}},
 	)
 	m := New(ws)
@@ -217,7 +217,7 @@ func TestCalendarOOnSectionHeaderRowIsNoop(t *testing.T) {
 	now := time.Now()
 	event := calendarEventHeadline("abc123", now, now.Add(time.Hour))
 	ws.Files = append(ws.Files, &org.File{
-		Path:      filepath.Join(ws.Dir, "calendar.org"),
+		Path:      filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{event},
 	})
 	m := New(ws)
@@ -254,7 +254,7 @@ func TestLinkedMeetingItemsOrderedByCreatedNotFileOrder(t *testing.T) {
 	older.SetProperty("CREATED", "["+now.Format("2006-01-02 Mon 15:04")+"]")
 
 	ws.Files = append(ws.Files,
-		&org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}},
+		&org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}},
 		// "aaa_project.org" sorts before "inbox.org"/"projects.org", so
 		// file/tree order alone would put newer ahead of older here —
 		// the opposite of CREATED order.
@@ -277,7 +277,7 @@ func TestCalendarOOCancelledReturnsToTheEvent(t *testing.T) {
 	now := time.Now()
 	event := calendarEventHeadline("abc123", now, now.Add(time.Hour))
 	ws.Files = append(ws.Files, &org.File{
-		Path:      filepath.Join(ws.Dir, "calendar.org"),
+		Path:      filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{event},
 	})
 	m := New(ws)

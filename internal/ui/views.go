@@ -2,9 +2,11 @@ package ui
 
 import (
 	"fmt"
+	"path"
+	"path/filepath"
+	"strings"
 
 	"github.com/sburnett/orgtd/internal/org"
-	"github.com/sburnett/orgtd/internal/workspace"
 )
 
 // viewKind identifies a view: one way of listing the workspace's entries
@@ -14,7 +16,10 @@ import (
 type viewKind int
 
 const (
-	outlineView viewKind = iota
+	// pathView shows one file, or the files directly in one folder, of
+	// the org directory: whichever the window's scope names (see
+	// editFile). It has no ":command" of its own — ":edit" opens it.
+	pathView viewKind = iota
 	agendaView
 	configView
 	logView
@@ -22,7 +27,6 @@ const (
 	calendarView
 	meetingTagsView
 	tagsView
-	referenceView
 	snippetsView
 
 	numViews // not a view: the number of views, sizing viewSpecs
@@ -41,7 +45,7 @@ type viewSpec struct {
 	command string
 
 	// label is the view's name in the status line. Empty means the
-	// workspace directory, which is what the outline-like views show.
+	// file or folder pathView shows (see scopeLabel).
 	label string
 
 	// build appends the view's rows to dst. ignoreFold asks it to descend
@@ -54,13 +58,6 @@ type viewSpec struct {
 	// hide matches search needs to find and reveal — see searchRows and
 	// revealRow).
 	folds bool
-
-	// outlineRows reports whether the view's rows are the full outline,
-	// every loaded file in full (outlineView itself).
-	// editor.go uses this to decide whether a freshly captured entry is
-	// already visible where the cursor is, or needs an explicit switch to
-	// the outline to bring it into focus.
-	outlineRows bool
 
 	// empty is the message shown when the view has no rows. Nil means the
 	// generic "No org files found."
@@ -94,18 +91,19 @@ var viewSpecs [numViews]viewSpec
 
 func init() {
 	viewSpecs = [numViews]viewSpec{
-		outlineView: {
-			command:     "outline",
-			build:       (*Model).appendOutlineRows,
-			folds:       true,
-			outlineRows: true,
+		pathView: {
+			build: (*Model).appendPathRows,
+			folds: true,
+			empty: func(m *Model) string {
+				return fmt.Sprintf("No org files in %s.", m.scopeLabel())
+			},
 		},
 		agendaView: {
 			command: "agenda",
 			label:   "agenda",
 			build:   flat((*Model).appendAgendaRows),
 			empty: func(m *Model) string {
-				return fmt.Sprintf("Nothing due in the next %d days. :outline to go back.", m.cfg.AgendaWindowDays)
+				return fmt.Sprintf("Nothing due in the next %d days. :e . to go back.", m.cfg.AgendaWindowDays)
 			},
 			enter: (*Model).jumpToSource,
 		},
@@ -114,7 +112,7 @@ func init() {
 			label:   "calendar",
 			build:   (*Model).appendCalendarRows,
 			folds:   true,
-			empty:   func(*Model) string { return "No calendar events found. :outline to go back." },
+			empty:   func(*Model) string { return "No calendar events found. :e . to go back." },
 			open:    (*Model).enterCalendarView,
 			enter:   (*Model).jumpToLinkedSource,
 		},
@@ -123,13 +121,13 @@ func init() {
 			label:   "meeting-tags",
 			build:   (*Model).appendMeetingTagsRows,
 			folds:   true,
-			empty:   func(*Model) string { return "No meeting tags yet. :outline to go back." },
+			empty:   func(*Model) string { return "No meeting tags yet. :e . to go back." },
 		},
 		tagsView: {
 			command: "tags",
 			label:   "tags",
 			build:   flat((*Model).appendTagsRows),
-			empty:   func(*Model) string { return "No tags found. :outline to go back." },
+			empty:   func(*Model) string { return "No tags found. :e . to go back." },
 			enter:   (*Model).jumpToSource,
 		},
 		snippetsView: {
@@ -137,18 +135,9 @@ func init() {
 			label:   "snippets",
 			build:   flat((*Model).appendSnippetsRows),
 			empty: func(m *Model) string {
-				return fmt.Sprintf("Nothing completed in the last %d days. :outline to go back.", m.cfg.SnippetsWindowDays)
+				return fmt.Sprintf("Nothing completed in the last %d days. :e . to go back.", m.cfg.SnippetsWindowDays)
 			},
 			enter: (*Model).jumpToSnippetSource,
-		},
-		referenceView: {
-			command: "reference",
-			label:   "reference",
-			build:   (*Model).appendReferenceRows,
-			folds:   true,
-			empty: func(m *Model) string {
-				return fmt.Sprintf("No org files found in %s/. :outline to go back.", workspace.ReferenceDir)
-			},
 		},
 		configView: {
 			command: "config",
@@ -186,7 +175,7 @@ func (m *Model) spec() *viewSpec {
 // isn't a view's command.
 func viewForCommand(cmd string) (viewKind, *viewSpec) {
 	for k := range viewSpecs {
-		if viewSpecs[k].command == cmd {
+		if cmd != "" && viewSpecs[k].command == cmd {
 			return viewKind(k), &viewSpecs[k]
 		}
 	}
@@ -203,14 +192,13 @@ func (m *Model) openView(k viewKind) {
 	m.switchToView(k)
 }
 
-// appendOutlineRows appends the full outline: every loaded file (except
-// the calendar and meeting-tags files, which have views of their own)
-// followed by its headlines. Reference files have :reference instead.
-// Used by the outline, and by search's fully expanded
-// copy of either (ignoreFold).
-func (m *Model) appendOutlineRows(dst *[]row, ignoreFold bool) {
+// appendPathRows appends pathView's rows: for each file the window's
+// scope shows (see scopeShows), in path order, a file header row and
+// then its foldable headlines. Used by pathView, and by search's fully
+// expanded copy of it (ignoreFold).
+func (m *Model) appendPathRows(dst *[]row, ignoreFold bool) {
 	for _, f := range m.ws.Files {
-		if m.isNonOutlineFile(f) {
+		if !m.scopeShows(m.scope, f) {
 			continue
 		}
 		*dst = append(*dst, row{kind: rowFile, file: f})
@@ -218,25 +206,54 @@ func (m *Model) appendOutlineRows(dst *[]row, ignoreFold bool) {
 	}
 }
 
-// appendReferenceRows appends the reference view's rows: the outline's
-// own shape (a file header row, then its foldable headlines), but over
-// only the files in reference/. Task state doesn't apply to reference
-// material, so see referenceView's special cases elsewhere: no stale-DONE
-// hiding (hiddenAsStaleDone) and keyword/planning left unstyled
-// (renderRowWithBg).
-func (m *Model) appendReferenceRows(dst *[]row, ignoreFold bool) {
-	for _, f := range m.ws.Files {
-		if !m.ws.IsReference(f) {
-			continue
-		}
-		*dst = append(*dst, row{kind: rowFile, file: f})
-		m.appendHeadlines(dst, f.Headlines, ignoreFold)
-	}
+// isSpecialFile reports whether f is the calendar file or the
+// meeting-tags file, which have views of their own (:calendar,
+// :meeting-tags) and are left out of the folder views and :snippets.
+func (m *Model) isSpecialFile(f *org.File) bool {
+	return m.isNamedFile(f, m.cfg.CalendarFile) || m.isNamedFile(f, m.cfg.MeetingTagsFile)
 }
 
-// isNonOutlineFile reports whether f is one the plain outline leaves out
-// because another view shows it: the calendar file (:calendar), the
-// meeting-tags file (:meeting-tags), or reference material (:reference).
-func (m *Model) isNonOutlineFile(f *org.File) bool {
-	return m.ws.IsReference(f) || m.isNamedFile(f, m.cfg.CalendarFile) || m.isNamedFile(f, m.cfg.MeetingTagsFile)
+// hiddenInFolder reports whether a folder view leaves f out: a dotfile
+// (".calendar.org"), or a special file (see isSpecialFile). ":edit" on
+// the file itself still shows it.
+func (m *Model) hiddenInFolder(f *org.File) bool {
+	return strings.HasPrefix(filepath.Base(f.Path), ".") || m.isSpecialFile(f)
+}
+
+// scopeShows reports whether pathView with scope (a path relative to the
+// org directory, slash-separated: "." or "" for the org directory
+// itself, "projects" for a folder, "notes.org" for a file) lists f: f is
+// that file, or lives directly in that folder and isn't hidden there
+// (see hiddenInFolder).
+func (m *Model) scopeShows(scope string, f *org.File) bool {
+	scope = path.Clean(scope)
+	rel := m.ws.Rel(f)
+	if rel == scope {
+		return true
+	}
+	return path.Dir(rel) == scope && !m.hiddenInFolder(f)
+}
+
+// homeScope is the scope pathView shows f in when it has to switch to
+// show it (see showFileOf): f's folder, unless that hides f, in which
+// case f on its own.
+func (m *Model) homeScope(f *org.File) string {
+	if m.hiddenInFolder(f) {
+		return m.ws.Rel(f)
+	}
+	return path.Dir(m.ws.Rel(f))
+}
+
+// scopeLabel is how the status line names what pathView shows: the org
+// directory itself for ".", else the path inside it, with a trailing
+// "/" on a folder.
+func (m *Model) scopeLabel() string {
+	scope := path.Clean(m.scope)
+	if scope == "." {
+		return m.ws.Dir
+	}
+	if m.loadedFile(filepath.Join(m.ws.Dir, filepath.FromSlash(scope))) != nil || path.Ext(scope) == ".org" {
+		return scope
+	}
+	return scope + "/"
 }

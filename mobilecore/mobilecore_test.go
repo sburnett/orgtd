@@ -111,7 +111,7 @@ func TestAgendaMatchesDesktopBuckets(t *testing.T) {
 	}
 	for _, s := range a.Sections {
 		for _, it := range s.Items {
-			if it.Entry.File == "calendar.org" || strings.HasPrefix(it.Entry.File, "reference/") {
+			if it.Entry.File == ".calendar.org" || strings.HasPrefix(it.Entry.File, "reference/") {
 				t.Errorf("%s lists %s from %s", s.Name, it.Entry.Title, it.Entry.File)
 			}
 			if s.Name != "Next Actions" && it.Date == "" {
@@ -267,7 +267,7 @@ func TestOutlineHidesStaleClosedUnlessAsked(t *testing.T) {
 		t.Errorf("hiding closed: %d entries vs %d shown", count(hidden), count(shown))
 	}
 	for _, f := range shown.Files {
-		if f.File == "calendar.org" || f.File == "meeting-tags.org" || strings.HasPrefix(f.File, "reference/") {
+		if f.File == ".calendar.org" || f.File == ".meeting-tags.org" || strings.HasPrefix(f.File, "reference/") {
 			t.Errorf("outline includes %s", f.File)
 		}
 	}
@@ -676,7 +676,7 @@ func TestAddEntryRefusals(t *testing.T) {
 	for name, args := range map[string][2]string{
 		"blank title":   {"work.org", ""},
 		"no such file":  {"nope.org", "x"},
-		"calendar file": {"calendar.org", "x"},
+		"calendar file": {".calendar.org", "x"},
 	} {
 		if _, err := AddEntry(g, args[0], "", false, captureJSON(t, "", args[1]), fixtureNow, "P", "p@x"); err == nil {
 			t.Errorf("%s accepted", name)
@@ -912,7 +912,7 @@ func TestMoveEntryToFileRefusals(t *testing.T) {
 	if _, err := MoveEntryToFile(g, "personal.org:0", "personal.org", "", false, fixtureNow, "P", "p@x"); err == nil {
 		t.Error("moving to the same file accepted")
 	}
-	if _, err := MoveEntryToFile(g, "personal.org:0", "calendar.org", "", false, fixtureNow, "P", "p@x"); err == nil {
+	if _, err := MoveEntryToFile(g, "personal.org:0", ".calendar.org", "", false, fixtureNow, "P", "p@x"); err == nil {
 		t.Error("moving to the calendar file accepted")
 	}
 	if _, err := MoveEntryToFile(g, "personal.org:0", "work.org", "work.org:0.1", false, fixtureNow, "P", "p@x"); err == nil {

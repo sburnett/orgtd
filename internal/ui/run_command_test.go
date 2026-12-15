@@ -91,7 +91,7 @@ func TestRunSavesBeforeLaunching(t *testing.T) {
 		t.Fatal(err)
 	}
 	initRepo(t, dir)
-	ws, err := workspace.Load(dir, org.DefaultKeywords())
+	ws, err := workspace.Load(dir, org.DefaultKeywords(), workspace.Filter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestRunReloadsFilesChangedOnDisk(t *testing.T) {
 		}
 	}
 	initRepo(t, dir)
-	ws, err := workspace.Load(dir, org.DefaultKeywords())
+	ws, err := workspace.Load(dir, org.DefaultKeywords(), workspace.Filter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +284,7 @@ func contextFixture(t *testing.T, withContext bool) (Model, string) {
 		t.Fatal(err)
 	}
 	initRepo(t, dir)
-	ws, err := workspace.Load(dir, org.DefaultKeywords())
+	ws, err := workspace.Load(dir, org.DefaultKeywords(), workspace.Filter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,7 +338,8 @@ func TestRunPassesCursorEntryAsContext(t *testing.T) {
 	env := readEnv(t, dir)
 	want := map[string]string{
 		"ORGTD_DIR":          dir,
-		"ORGTD_VIEW":         "outline",
+		"ORGTD_VIEW":         "edit",
+		"ORGTD_PATH":         ".",
 		"ORGTD_COUNT":        "1",
 		"ORGTD_FILE":         dir + "/work.org",
 		"ORGTD_LINE":         "4",
@@ -401,7 +402,7 @@ func commitOutside(t *testing.T, dir, name, content string) {
 	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s, err := gitstore.Open(dir, "main", nil, org.DefaultKeywords())
+	s, err := gitstore.Open(dir, "main", workspace.Filter{}, org.DefaultKeywords())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -474,7 +475,7 @@ func TestRunContextFollowsTargetMergedBySave(t *testing.T) {
 func TestRunContextFollowsTargetReloadedBySave(t *testing.T) {
 	m, dir := contextFixture(t, true)
 	commitOutside(t, dir, "other.org", "* TODO Elsewhere\n")
-	ws, err := workspace.Load(dir, org.DefaultKeywords())
+	ws, err := workspace.Load(dir, org.DefaultKeywords(), workspace.Filter{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -25,7 +25,7 @@ func syncFixture(t *testing.T, files ...*org.File) *workspace.Workspace {
 	for _, f := range files {
 		f.Path = filepath.Join(dir, filepath.Base(f.Path))
 	}
-	return &workspace.Workspace{Dir: dir, Files: files}
+	return fixtureWorkspace(dir, files)
 }
 
 func TestStartSyncCalendarRefusesWhenNotConfigured(t *testing.T) {
@@ -84,7 +84,7 @@ func TestFinishSyncCalendarCreatesNewCalendarFile(t *testing.T) {
 	m.syncingCalendar = true
 
 	result := calendarsync.Result{
-		File:          fakeSyncedFile(filepath.Join(ws.Dir, "calendar.org"), "Standup"),
+		File:          fakeSyncedFile(filepath.Join(ws.Dir, ".calendar.org"), "Standup"),
 		EventCount:    1,
 		CalendarCount: 1,
 	}
@@ -101,7 +101,7 @@ func TestFinishSyncCalendarCreatesNewCalendarFile(t *testing.T) {
 		t.Fatalf("ws.Files = %#v, want the synced file", m.ws.Files)
 	}
 
-	data, err := os.ReadFile(filepath.Join(ws.Dir, "calendar.org"))
+	data, err := os.ReadFile(filepath.Join(ws.Dir, ".calendar.org"))
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
@@ -109,20 +109,20 @@ func TestFinishSyncCalendarCreatesNewCalendarFile(t *testing.T) {
 		t.Errorf("calendar.org wasn't written to disk")
 	}
 
-	if want := "Synced 1 event(s) from 1 calendar(s) to calendar.org"; m.message != want {
+	if want := "Synced 1 event(s) from 1 calendar(s) to .calendar.org"; m.message != want {
 		t.Errorf("message = %q, want %q", m.message, want)
 	}
 }
 
 func TestFinishSyncCalendarReplacesExistingCalendarFileAndClearsStaleRefs(t *testing.T) {
-	oldFile := fakeSyncedFile("calendar.org", "Old meeting")
+	oldFile := fakeSyncedFile(".calendar.org", "Old meeting")
 	oldHeadline := oldFile.Headlines[0]
 	ws := syncFixture(t, oldFile)
 	m := New(ws)
 	m.marks = map[rune]*org.Headline{'a': oldHeadline}
 
 	result := calendarsync.Result{
-		File:          fakeSyncedFile(filepath.Join(ws.Dir, "calendar.org"), "New meeting"),
+		File:          fakeSyncedFile(filepath.Join(ws.Dir, ".calendar.org"), "New meeting"),
 		EventCount:    1,
 		CalendarCount: 1,
 	}
@@ -341,7 +341,7 @@ func TestCalendarStatusLineShowsSyncState(t *testing.T) {
 
 func TestNewSeedsLastSyncFromCalendarFile(t *testing.T) {
 	ws := syncFixture(t)
-	path := filepath.Join(ws.Dir, "calendar.org")
+	path := filepath.Join(ws.Dir, ".calendar.org")
 	if err := os.WriteFile(path, []byte("* Standup\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

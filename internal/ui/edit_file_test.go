@@ -5,25 +5,30 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-git/go-git/v5"
+
+	"github.com/sburnett/orgtd/internal/config"
 	"github.com/sburnett/orgtd/internal/org"
 	"github.com/sburnett/orgtd/internal/workspace"
 )
 
-// referenceFixture is a workspace with one ordinary file and one file in
-// reference/, whose entries carry exactly the task metadata :reference is
-// supposed to ignore.
-func referenceFixture() (ws *workspace.Workspace, task, ref *org.Headline) {
+// folderFixture is a workspace with a top-level file, a file in a
+// subfolder, a hidden calendar file and a stray dotfile.
+func folderFixture() (ws *workspace.Workspace, task, ref *org.Headline) {
 	task = &org.Headline{Level: 1, Keyword: "TODO", Title: "Pay the bill", Tags: []string{"@alice"}}
 	ref = &org.Headline{Level: 1, Keyword: "NEXT", Title: "Wifi passwords", Tags: []string{"@alice"}}
-	ref.Deadline = &org.Timestamp{Raw: "<2020-01-01 Wed>"}
 	ref.Body = []string{"guest: hunter2"}
 	ws = &workspace.Workspace{Dir: "refdir", Files: []*org.File{
+		{Path: filepath.Join("refdir", ".calendar.org"), Headlines: []*org.Headline{{Level: 1, Title: "An event"}}},
+		{Path: filepath.Join("refdir", ".stray.org"), Headlines: []*org.Headline{{Level: 1, Title: "Hidden"}}},
 		{Path: filepath.Join("refdir", "projects.org"), Headlines: []*org.Headline{task}},
-		{Path: filepath.Join("refdir", workspace.ReferenceDir, "home.org"), Headlines: []*org.Headline{ref}},
+		{Path: filepath.Join("refdir", "reference", "home.org"), Headlines: []*org.Headline{ref}},
+		{Path: filepath.Join("refdir", "reference", "deeper", "x.org"), Headlines: []*org.Headline{{Level: 1, Title: "Deeper"}}},
 	}}
 	return ws, task, ref
 }
@@ -33,7 +38,7 @@ func rowTitles(m Model) []string {
 	for _, r := range m.rows {
 		switch r.kind {
 		case rowFile:
-			out = append(out, "file:"+filepath.Base(r.file.Path))
+			out = append(out, "file:"+m.ws.Rel(r.file))
 		case rowBody:
 		default:
 			if r.headline != nil {
@@ -44,107 +49,114 @@ func rowTitles(m Model) []string {
 	return out
 }
 
-func TestReferenceViewShowsOnlyReferenceFilesAndOutlineOmitsThem(t *testing.T) {
-	ws, _, _ := referenceFixture()
-	m := New(ws)
-	if got := strings.Join(rowTitles(m), "|"); got != "file:projects.org|Pay the bill" {
-		t.Errorf("outline rows = %q, want only the non-reference file", got)
-	}
+func runEdit(m Model, cmd string) Model {
+	return sendKey(typeKeys(m, ":"+cmd), "enter")
+}
 
-	m = typeKeys(m, ":reference")
-	m = sendKey(m, "enter")
-	if m.view != referenceView {
-		t.Fatalf("view = %d, want referenceView (message %q)", m.view, m.message)
+func TestEditDotShowsOnlyTheTopLevelsVisibleFiles(t *testing.T) {
+	ws, _, _ := folderFixture()
+	m := runEdit(New(ws), "e reference") // away, then back
+	m = runEdit(m, "e .")
+	if got, want := strings.Join(rowTitles(m), "|"), "file:projects.org|Pay the bill"; got != want {
+		t.Errorf("rows = %q, want %q", got, want)
 	}
-	if got := strings.Join(rowTitles(m), "|"); got != "file:home.org|Wifi passwords" {
-		t.Errorf("reference rows = %q, want only the reference file", got)
+	if line := m.normalStatusLine(); !strings.Contains(line, " refdir ") {
+		t.Errorf("status line = %q, want the org directory", line)
 	}
 }
 
-func TestReferenceViewFoldsLikeTheOutline(t *testing.T) {
-	ws, _, ref := referenceFixture()
-	m := New(ws)
-	m.switchToView(referenceView)
-	if !hasBodyRow(m, ref) {
-		t.Fatal("reference body line not shown while unfolded")
-	}
-	m = sendKey(m, "j") // onto the entry
-	m = sendKey(m, "tab")
-	if hasBodyRow(m, ref) {
-		t.Error("Tab did not fold the reference entry")
-	}
-}
-
-func hasBodyRow(m Model, h *org.Headline) bool {
-	for _, r := range m.rows {
-		if r.kind == rowBody && r.headline == h {
-			return true
+func TestEditFolderShowsTheFilesDirectlyInIt(t *testing.T) {
+	for _, arg := range []string{"reference", "reference/", "./reference"} {
+		ws, _, _ := folderFixture()
+		m := runEdit(New(ws), "e "+arg)
+		if got, want := strings.Join(rowTitles(m), "|"), "file:reference/home.org|Wifi passwords"; m.view != pathView || got != want {
+			t.Errorf(":e %s: view %d rows %q, want %q (message %q)", arg, m.view, got, want, m.message)
+		}
+		if line := m.normalStatusLine(); !strings.Contains(line, " reference/ ") {
+			t.Errorf(":e %s: status line = %q, want reference/", arg, line)
 		}
 	}
-	return false
 }
 
-func TestReferenceViewIgnoresTaskStateAndDeadlines(t *testing.T) {
-	ws, _, ref := referenceFixture()
-	ref.Keyword = "DONE"
-	ref.Closed = &org.Timestamp{Raw: "[2020-01-01 Wed 10:00]"} // long stale
-	m := New(ws)
-	m.hideClosedEnabled = true
-
-	m.switchToView(referenceView)
-	if !strings.Contains(strings.Join(rowTitles(m), "|"), "Wifi passwords") {
-		t.Fatal("a stale DONE reference entry was hidden")
+func TestEditFileShowsJustThatFile(t *testing.T) {
+	ws, _, _ := folderFixture()
+	m := runEdit(New(ws), "e reference/deeper/x")
+	if got, want := strings.Join(rowTitles(m), "|"), "file:reference/deeper/x.org|Deeper"; got != want {
+		t.Errorf("rows = %q, want %q", got, want)
 	}
-
-	m = sendKey(m, "j")
-	line := stripANSI(m.renderRow(m.rows[m.cursor]))
-	if strings.Contains(line, "DEADLINE") || strings.Contains(line, "CLOSED") {
-		t.Errorf("reference row shows planning info: %q", line)
+	// A dotfile opened by name shows, though no folder view lists it.
+	m = runEdit(m, "e .stray")
+	if got, want := strings.Join(rowTitles(m), "|"), "file:.stray.org|Hidden"; got != want {
+		t.Errorf("rows = %q, want %q", got, want)
 	}
-	if !strings.Contains(line, "DONE Wifi passwords") {
-		t.Errorf("reference row = %q, want the keyword as plain title text", line)
-	}
-	if strings.Contains(m.renderRow(m.rows[m.cursor]), m.doneTitleStyle().Render("Wifi passwords")) {
-		t.Error("reference title was rendered with the done (struck-through) style")
+	// The calendar file opens its own view.
+	m = runEdit(m, "e .calendar.org")
+	if m.view != calendarView {
+		t.Errorf("view = %d, want calendarView", m.view)
 	}
 }
 
-func TestReferenceViewRefusesStatusAndDeadlineKeys(t *testing.T) {
-	ws, _, ref := referenceFixture()
-	m := New(ws)
-	m.switchToView(referenceView)
-	m = sendKey(m, "j")
-
-	for _, key := range []string{"r", "R", "g d"} {
-		m.message = ""
-		m = typeKeys(m, strings.ReplaceAll(key, " ", ""))
-		if m.mode != normalMode {
-			t.Errorf("%q left mode = %d, want normal", key, m.mode)
-			m.mode = normalMode
-		}
-		if !strings.Contains(m.message, "no task state") {
-			t.Errorf("%q message = %q, want a refusal", key, m.message)
-		}
-	}
-	if ref.Keyword != "NEXT" {
-		t.Errorf("keyword changed to %q", ref.Keyword)
-	}
-}
-
-func TestAgendaIgnoresReferenceEntries(t *testing.T) {
-	ws, _, ref := referenceFixture()
+func TestEntriesInSubfoldersAreOrdinaryTasks(t *testing.T) {
+	ws, _, ref := folderFixture()
 	ref.Deadline = &org.Timestamp{Raw: "<" + time.Now().Format("2006-01-02 Mon") + ">"}
 	m := New(ws)
 	m.switchToView(agendaView)
+	found := false
 	for _, r := range m.rows {
-		if r.headline == ref {
-			t.Errorf("agenda shows reference entry via row kind %d", r.kind)
-		}
+		found = found || r.headline == ref
+	}
+	if !found {
+		t.Error("agenda leaves out a reference/ entry with a deadline today")
+	}
+
+	m = runEdit(m, "e reference")
+	m.cursor = findRow(t, m, "Wifi passwords")
+	if line := stripANSI(m.renderRow(m.rows[m.cursor])); !strings.Contains(line, "NEXT") || !strings.Contains(line, "<") {
+		t.Errorf("row = %q, want its keyword and deadline shown", line)
 	}
 }
 
-func TestTagsViewListsReferenceEntries(t *testing.T) {
-	ws, task, ref := referenceFixture()
+func TestEnterFromAgendaOpensTheEntrysFolder(t *testing.T) {
+	ws, _, ref := folderFixture()
+	ref.Deadline = &org.Timestamp{Raw: "<" + time.Now().Format("2006-01-02 Mon") + ">"}
+	m := New(ws)
+	m.switchToView(agendaView)
+	m.cursor = findRow(t, m, "Wifi passwords")
+	m = sendKey(m, "enter")
+	if m.view != pathView || m.scope != "reference" || m.currentHeadline() != ref {
+		t.Errorf("after Enter: view %d scope %q on %v; want reference/ on the entry", m.view, m.scope, m.currentHeadline())
+	}
+	m = sendKey(m, "ctrl+o")
+	if m.view != agendaView {
+		t.Errorf("ctrl-o: view %d, want back in the agenda", m.view)
+	}
+}
+
+func TestJumpListRemembersWhichFolder(t *testing.T) {
+	ws, _, ref := folderFixture()
+	m := runEdit(New(ws), "e reference")
+	m = runEdit(m, "e .")
+	m = sendKey(m, "ctrl+o")
+	if m.view != pathView || m.scope != "reference" {
+		t.Fatalf("ctrl-o: view %d scope %q, want reference", m.view, m.scope)
+	}
+	m = sendKey(sendKey(m, "g"), "i")
+	if m.scope != "." {
+		t.Errorf("gi: scope %q, want .", m.scope)
+	}
+	// A mark outside the folder showing switches to the mark's own folder.
+	m = runEdit(m, "e reference")
+	m.cursor = findRow(t, m, "Wifi passwords")
+	m = sendKey(sendKey(m, "m"), "a")
+	m = runEdit(m, "e .")
+	m = sendKey(sendKey(m, "'"), "a")
+	if m.scope != "reference" || m.currentHeadline() != ref {
+		t.Errorf("'a: scope %q on %v, want reference/ on the marked entry", m.scope, m.currentHeadline())
+	}
+}
+
+func TestTagsViewListsEntriesFromEveryFolder(t *testing.T) {
+	ws, task, ref := folderFixture()
 	m := New(ws)
 	m.switchToView(tagsView)
 	var got []*org.Headline
@@ -154,39 +166,30 @@ func TestTagsViewListsReferenceEntries(t *testing.T) {
 		}
 	}
 	if len(got) != 2 || got[0] != task || got[1] != ref {
-		t.Errorf("@alice entries = %v, want the task and the reference entry", got)
+		t.Errorf("@alice entries = %v, want the task and the reference/ entry", got)
 	}
 }
 
-func TestCalendarShowsTagMatchedReferenceEntry(t *testing.T) {
-	ws, _, ref := referenceFixture()
-	now := time.Now()
-	meeting := oneOffCalendarEventHeadline("kickoff-1", "Kickoff", now, now.Add(time.Hour))
-	meeting.Tags = []string{"@alice"}
-	ws.Files = append(ws.Files, &org.File{Path: filepath.Join("refdir", "calendar.org"), Headlines: []*org.Headline{meeting}})
-	m := New(ws)
-	m.switchToView(calendarView)
-	found := false
-	for _, r := range m.rows {
-		if r.kind == rowCalendarLinked && r.headline == ref {
-			found = true
-		}
-	}
-	if !found {
-		t.Error("calendar doesn't nest the tag-matched reference entry under its meeting")
-	}
-}
-
-func TestReferenceFileNamedLikeASpecialFileIsNotThatFile(t *testing.T) {
+func TestFileNamedLikeASpecialFileInAFolderIsNotThatFile(t *testing.T) {
 	inbox := &org.Headline{Level: 1, Title: "Real inbox item"}
 	imposter := &org.Headline{Level: 1, Title: "Reference note"}
 	ws := &workspace.Workspace{Dir: "refdir", Files: []*org.File{
 		{Path: filepath.Join("refdir", "inbox.org"), Headlines: []*org.Headline{inbox}},
-		{Path: filepath.Join("refdir", workspace.ReferenceDir, "inbox.org"), Headlines: []*org.Headline{imposter}},
+		{Path: filepath.Join("refdir", "reference", "inbox.org"), Headlines: []*org.Headline{imposter}},
 	}}
 	m := New(ws)
 	if f := m.findInboxFile(); f == nil || f.Headlines[0] != inbox {
 		t.Errorf("findInboxFile picked %v, want the top-level inbox.org", f)
+	}
+}
+
+func TestDefaultViewCanBeAFolder(t *testing.T) {
+	ws, _, _ := folderFixture()
+	cfg := config.Default()
+	cfg.DefaultView = "reference"
+	m := New(ws, WithConfig(cfg))
+	if m.view != pathView || m.scope != "reference" || len(m.jumpList) != 0 {
+		t.Errorf("view %d scope %q jumps %d; want reference/, no jumps", m.view, m.scope, len(m.jumpList))
 	}
 }
 
@@ -195,30 +198,33 @@ func editFixture(t *testing.T) Model {
 	return New(loadFixtureCopy(t))
 }
 
-func runEdit(m Model, cmd string) Model {
-	return sendKey(typeKeys(m, ":"+cmd), "enter")
-}
-
-func TestEditCreatesAnEmptyReferenceFileAndFocusesItsHeader(t *testing.T) {
+func TestEditCreatesAnEmptyFileInANewFolder(t *testing.T) {
 	m := editFixture(t)
-	m = runEdit(m, "e reference/wifi")
-	if m.view != referenceView {
-		t.Fatalf("view = %d, want referenceView (message %q)", m.view, m.message)
+	m = runEdit(m, "e projects/house")
+	if m.view != pathView || m.scope != "projects/house.org" {
+		t.Fatalf("view = %d scope %q, want the new file (message %q)", m.view, m.scope, m.message)
 	}
-	if r := m.rows[m.cursor]; r.kind != rowFile || filepath.Base(r.file.Path) != "wifi.org" {
-		t.Errorf("cursor row = %+v, want wifi.org's header", r)
+	if r := m.rows[m.cursor]; r.kind != rowFile || filepath.Base(r.file.Path) != "house.org" {
+		t.Errorf("cursor row = %+v, want house.org's header", r)
 	}
 	// Like vim, a new file isn't written — nor its directory created —
 	// until :w saves an edit to it.
-	if _, err := os.Stat(filepath.Join(m.ws.Dir, "reference")); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("reference/ stat err = %v, want not created yet", err)
+	if _, err := os.Stat(filepath.Join(m.ws.Dir, "projects")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("projects/ stat err = %v, want not created yet", err)
 	}
-	if !strings.Contains(m.message, `"reference/wifi.org" [New]`) {
+	if !strings.Contains(m.message, `"projects/house.org" [New]`) {
 		t.Errorf("message = %q", m.message)
+	}
+	// It's already a folder, though, as far as :e is concerned.
+	m = sendKey(m, "o")
+	m = commitTentative(t, m, nil, "Roof\n")
+	m = runEdit(m, "e projects")
+	if got := strings.Join(rowTitles(m), "|"); got != "file:projects/house.org|Roof" {
+		t.Errorf(":e projects rows = %q", got)
 	}
 }
 
-func TestEditedNewFileIsWrittenOnlyByW(t *testing.T) {
+func TestEditedNewFileInAFolderIsWrittenAndCommittedOnlyByW(t *testing.T) {
 	m := editFixture(t)
 	m = runEdit(m, "e reference/wifi")
 	path := filepath.Join(m.ws.Dir, "reference", "wifi.org")
@@ -242,6 +248,15 @@ func TestEditedNewFileIsWrittenOnlyByW(t *testing.T) {
 	data, err := os.ReadFile(path)
 	if err != nil || string(data) != "* Network: home\n" {
 		t.Errorf("file on disk = %q, %v", data, err)
+	}
+	repo, err := git.PlainOpen(m.ws.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, _ := repo.Head()
+	c, _ := repo.CommitObject(head.Hash())
+	if _, err := c.File("reference/wifi.org"); err != nil {
+		t.Errorf("reference/wifi.org not in the save's commit: %v", err)
 	}
 }
 
@@ -281,15 +296,15 @@ func TestReloadOfUnwrittenNewFileDiscardsItsEdits(t *testing.T) {
 	}
 }
 
-func TestEditOnAnExistingFileJustMovesTheCursorToItsHeader(t *testing.T) {
+func TestEditOnAnExistingFileShowsItWithTheCursorOnItsHeader(t *testing.T) {
 	m := editFixture(t)
 	n := len(m.ws.Files)
 	m = runEdit(m, "edit projects.org")
 	if len(m.ws.Files) != n {
 		t.Errorf("files = %d, want %d (nothing created)", len(m.ws.Files), n)
 	}
-	if m.view != outlineView {
-		t.Errorf("view = %d, want outline", m.view)
+	if m.view != pathView || m.scope != "projects.org" {
+		t.Errorf("view = %d scope %q, want projects.org", m.view, m.scope)
 	}
 	if r := m.rows[m.cursor]; r.kind != rowFile || filepath.Base(r.file.Path) != "projects.org" {
 		t.Errorf("cursor row = %+v, want projects.org's header", r)
@@ -309,24 +324,55 @@ func TestEditLoadsAFileCreatedOutsideOrgtd(t *testing.T) {
 		t.Fatal(err)
 	}
 	m = runEdit(m, "e reference/later.org")
-	if m.view != referenceView || !strings.Contains(strings.Join(rowTitles(m), "|"), "From a shell") {
-		t.Errorf("view %d rows %v, want the loaded file in :reference", m.view, rowTitles(m))
+	if m.view != pathView || !strings.Contains(strings.Join(rowTitles(m), "|"), "From a shell") {
+		t.Errorf("view %d rows %v, want the loaded file", m.view, rowTitles(m))
 	}
-	if strings.Contains(m.message, "Created") {
+	if strings.Contains(m.message, "[New]") {
 		t.Errorf("message = %q, the file already existed", m.message)
 	}
 }
 
-func TestEditRejectsPathsOutsideTheScannedDirectories(t *testing.T) {
-	for _, arg := range []string{"", "scratch/x", "reference/a/b", "../x", "/etc/x", ".hidden", "reference/"} {
+func TestEditRejectsPathsOutsideTheScannedFolders(t *testing.T) {
+	for _, arg := range []string{"", "scratch/x", "../x", "/etc/x", "~/x", ".git/x", ".git", `a\b`, ".#lock"} {
 		m := editFixture(t)
-		n := len(m.ws.Files)
+		n, view := len(m.ws.Files), m.view
 		m = runEdit(m, "e "+arg)
-		if len(m.ws.Files) != n || m.message == "" {
-			t.Errorf(":e %q: files %d→%d, message %q; want refused with a message", arg, n, len(m.ws.Files), m.message)
+		if len(m.ws.Files) != n || m.view != view || m.message == "" {
+			t.Errorf(":e %q: files %d→%d, view %d→%d, message %q; want refused with a message", arg, n, len(m.ws.Files), view, m.view, m.message)
 		}
 	}
 }
+
+func TestEditCompletionListsFoldersAndFilesOneLevelAtATime(t *testing.T) {
+	m := editFixture(t)
+	for _, p := range []string{"reference/wifi.org", "reference/deeper/x.org", ".hidden.org", ".git/x.org"} {
+		full := filepath.Join(m.ws.Dir, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := func(partial string) string {
+		c := m.completeEditArg(partial)
+		sortStrings(c)
+		return strings.Join(c, " ")
+	}
+	if g, want := got(""), "inbox.org longfile.org projects.org reference/"; g != want {
+		t.Errorf("complete(\"\") = %q, want %q", g, want)
+	}
+	if g, want := got("reference/"), "reference/deeper/ reference/wifi.org"; g != want {
+		t.Errorf("complete(reference/) = %q, want %q", g, want)
+	}
+	if g, want := got("."), ".hidden.org"; g != want {
+		t.Errorf("complete(.) = %q, want %q", g, want)
+	}
+}
+
+// leaveFile moves the window off a single-file view, onto the org
+// directory.
+func leaveFile(m Model) Model { return runEdit(m, "e .") }
 
 // notesLoaded reports whether notes.org is in the workspace and whether
 // any row of the active window shows it.
@@ -347,7 +393,7 @@ func TestUntouchedNewFileIsDroppedOnceTheCursorLeavesIt(t *testing.T) {
 	if loaded, shown := notesLoaded(m); !loaded || !shown {
 		t.Fatalf("after :e notes: loaded %v, shown %v; want both", loaded, shown)
 	}
-	m = sendKey(sendKey(m, "g"), "g")
+	m = leaveFile(m)
 	if loaded, shown := notesLoaded(m); loaded || shown {
 		t.Errorf("after moving off: loaded %v, shown %v; want neither", loaded, shown)
 	}
@@ -373,7 +419,7 @@ func TestNewFileWithEntriesIsKept(t *testing.T) {
 	m = runEdit(m, "e notes")
 	m = sendKey(m, "o")
 	m = commitTentative(t, m, nil, "Mine\n")
-	m = sendKey(sendKey(m, "g"), "g")
+	m = leaveFile(m)
 	if loaded, _ := notesLoaded(m); !loaded {
 		t.Errorf("notes.org with an entry was dropped")
 	}
@@ -385,7 +431,7 @@ func TestNewFileEmptiedByUndoIsKeptForRedo(t *testing.T) {
 	m = sendKey(m, "o")
 	m = commitTentative(t, m, nil, "Mine\n")
 	m = sendKey(m, "u")
-	m = sendKey(sendKey(m, "g"), "g")
+	m = leaveFile(m)
 	if loaded, _ := notesLoaded(m); !loaded {
 		t.Fatalf("notes.org was dropped with its entry still on the redo stack")
 	}
@@ -405,7 +451,7 @@ func TestNewFileEmptiedByReloadIsDroppedOnceLeft(t *testing.T) {
 	if loaded, _ := notesLoaded(m); !loaded {
 		t.Fatalf("notes.org dropped while the cursor is still on it")
 	}
-	m = sendKey(sendKey(m, "g"), "g")
+	m = leaveFile(m)
 	if loaded, shown := notesLoaded(m); loaded || shown {
 		t.Errorf("after :e! and moving off: loaded %v, shown %v; want neither", loaded, shown)
 	}
@@ -415,9 +461,9 @@ func TestUntouchedNewFileIsKeptWhileAnotherWindowIsOnIt(t *testing.T) {
 	m := editFixture(t)
 	m = runEdit(m, "e notes")
 	m = runEdit(m, "split")
-	m = sendKey(sendKey(m, "g"), "g")
-	if loaded, shown := notesLoaded(m); !loaded || !shown {
-		t.Fatalf("with the other window on it: loaded %v, shown %v; want both", loaded, shown)
+	m = leaveFile(m)
+	if loaded, _ := notesLoaded(m); !loaded {
+		t.Fatalf("with the other window on it: dropped")
 	}
 	m = runEdit(m, "only")
 	if loaded, shown := notesLoaded(m); loaded || shown {
@@ -429,8 +475,8 @@ func TestJumpBackSkipsADroppedNewFile(t *testing.T) {
 	m := editFixture(t)
 	m = sendKey(m, "G")
 	before := m.rows[m.cursor]
-	m = runEdit(m, "e notse")         // records before
-	m = sendKey(sendKey(m, "g"), "g") // records notse.org, then drops it
+	m = runEdit(m, "e notse") // records before
+	m = leaveFile(m)          // records notse.org, then drops it
 	for _, e := range m.jumpList {
 		if e.file != nil && filepath.Base(e.file.Path) == "notse.org" {
 			t.Fatalf("jump list still holds the dropped notse.org: %+v", m.jumpList)
@@ -468,8 +514,8 @@ func TestUndoTakesAwayANewFileAndRedoBringsItBack(t *testing.T) {
 	}
 
 	m = sendKey(m, "ctrl+r")
-	if r := m.rows[m.cursor]; m.view != outlineView || r.kind != rowFile || filepath.Base(r.file.Path) != "notse.org" {
-		t.Errorf("after ctrl-r: view %d, row %+v; want notse.org's header in the outline", m.view, r)
+	if r := m.rows[m.cursor]; m.view != pathView || m.scope != "notse.org" || r.kind != rowFile || filepath.Base(r.file.Path) != "notse.org" {
+		t.Errorf("after ctrl-r: view %d scope %q, row %+v; want notse.org's header", m.view, m.scope, r)
 	}
 }
 
@@ -509,9 +555,11 @@ func TestUndoDoesNotTakeAwayASavedNewFile(t *testing.T) {
 func TestDroppedNewFileLeavesNothingToUndo(t *testing.T) {
 	m := editFixture(t)
 	m = runEdit(m, "e notse")
-	m = sendKey(sendKey(m, "g"), "g") // drops it
+	m = leaveFile(m) // drops it
 	m = sendKey(m, "u")
 	if m.message != "Already at oldest change" {
 		t.Errorf("message = %q, want nothing left to undo", m.message)
 	}
 }
+
+func sortStrings(s []string) { slices.Sort(s) }

@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/sburnett/orgtd/internal/org"
-	"github.com/sburnett/orgtd/internal/workspace"
 )
 
 func visualFixtureModel(t *testing.T) Model {
@@ -251,7 +250,7 @@ func TestVisualModeDeleteAcrossFilesUsesOneBatchPerFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("org.Parse: %v", err)
 	}
-	ws := &workspace.Workspace{Dir: "multi-file-fixture", Files: []*org.File{fileA, fileB}}
+	ws := fixtureWorkspace("multi-file-fixture", []*org.File{fileA, fileB})
 	m := New(ws)
 	m.cursor = findRow(t, m, "A1")
 
@@ -292,7 +291,7 @@ func TestVisualModeDeleteInReviewViewAdvancesReviewTarget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("org.Parse: %v", err)
 	}
-	ws := &workspace.Workspace{Dir: "review-fixture", Files: []*org.File{inbox}}
+	ws := fixtureWorkspace("review-fixture", []*org.File{inbox})
 	m := New(ws)
 	m.activateReview()
 	if m.reviewTarget == nil || m.reviewTarget.Title != "A" {

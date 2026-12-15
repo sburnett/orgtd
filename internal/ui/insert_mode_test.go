@@ -282,7 +282,7 @@ func TestCaptureFromAgendaIsTypedInPlaceInTheOutline(t *testing.T) {
 	if m.mode != insertMode {
 		t.Fatalf("mode after gC = %d, want insertMode", m.mode)
 	}
-	if m.view != outlineView || m.currentHeadline() != m.ins.target {
+	if m.view != pathView || m.currentHeadline() != m.ins.target {
 		t.Fatalf("after gC from the agenda: view %v, cursor on %v; want the outline, on the new entry", m.view, m.currentHeadline())
 	}
 	m = typeKeys(m, "Captured from agenda")
@@ -302,7 +302,7 @@ func TestCaptureFromAgendaIsTypedInPlaceInTheOutline(t *testing.T) {
 	}
 
 	m = sendKey(m, "esc")
-	if m.view != outlineView || m.currentHeadline() == nil || m.currentHeadline().Title != "Captured from agenda" {
+	if m.view != pathView || m.currentHeadline() == nil || m.currentHeadline().Title != "Captured from agenda" {
 		t.Errorf("after Esc: view %v, cursor on %v; want the outline, on the new entry", m.view, m.currentHeadline())
 	}
 	m = sendKey(m, "ctrl+o")

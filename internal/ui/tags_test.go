@@ -114,8 +114,8 @@ func TestTagsViewExcludesCalendarAndMeetingTagsFiles(t *testing.T) {
 	record := &org.Headline{Level: 1, Title: "Meeting record", Tags: []string{"standup"}}
 	record.SetProperty("MEETING_TAG_EVENT_IDS", "abc123")
 	ws.Files = append(ws.Files,
-		&org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}},
-		&org.File{Path: filepath.Join(ws.Dir, "meeting-tags.org"), Headlines: []*org.Headline{record}},
+		&org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}},
+		&org.File{Path: filepath.Join(ws.Dir, ".meeting-tags.org"), Headlines: []*org.Headline{record}},
 	)
 	m := New(ws)
 	m.switchToView(tagsView)
@@ -162,10 +162,10 @@ func TestTagsCommandSwitchesViewAndBack(t *testing.T) {
 	}
 
 	m = typeKeys(m, ":")
-	m = typeKeys(m, "outline")
+	m = typeKeys(m, "e .")
 	m = sendKey(m, "enter")
-	if m.view != outlineView {
-		t.Fatalf("view = %v, want outlineView", m.view)
+	if m.view != pathView {
+		t.Fatalf("view = %v, want pathView", m.view)
 	}
 }
 
@@ -205,8 +205,8 @@ func TestTagsViewEnterJumpsToSource(t *testing.T) {
 		}
 	}
 	m = sendKey(m, "enter")
-	if m.view != outlineView {
-		t.Fatalf("view = %v, want outlineView", m.view)
+	if m.view != pathView {
+		t.Fatalf("view = %v, want pathView", m.view)
 	}
 	if m.currentHeadline() != h {
 		t.Errorf("cursor headline = %v, want %v", m.currentHeadline(), h)

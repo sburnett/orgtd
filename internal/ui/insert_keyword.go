@@ -16,8 +16,6 @@ import (
 // shortcuts can be typed — each one changing the entry's state exactly
 // as "r" would (see chooseInsertKeyword). Motions step over the keyword
 // as one character, and deleting backward into it removes it whole.
-// :reference, which shows a keyword as plain title text, has no slot
-// (insertSession.keywords is false there).
 
 // insertKeyword returns the configured keyword insert mode's first line
 // starts with, and the column (in runes) its title starts at — past the

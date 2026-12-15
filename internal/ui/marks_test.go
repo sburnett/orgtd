@@ -289,7 +289,7 @@ func TestMarksVisibleInEveryView(t *testing.T) {
 	m = sendKey(m, "m")
 	m = sendKey(m, "a")
 
-	for _, v := range []viewKind{outlineView, agendaView} {
+	for _, v := range []viewKind{pathView, agendaView} {
 		m.switchToView(v)
 		if len(m.infoBufferLines()) == 0 {
 			t.Errorf("view %v: infoBufferLines is empty, want the 'a' mark to still show", v)
@@ -414,8 +414,8 @@ func TestJumpToMarkSwitchesToOutlineWhenNotInAgendaRows(t *testing.T) {
 	m = sendKey(m, "'")
 	m = sendKey(m, "a")
 
-	if m.view != outlineView {
-		t.Fatalf("view after 'a = %v, want outlineView (mark not reachable from agenda)", m.view)
+	if m.view != pathView {
+		t.Fatalf("view after 'a = %v, want pathView (mark not reachable from agenda)", m.view)
 	}
 	if m.currentHeadline() == nil || m.currentHeadline().Title != "Call the vet about Fido's checkup" {
 		t.Errorf("cursor after 'a = %v, want the marked headline", m.currentHeadline())

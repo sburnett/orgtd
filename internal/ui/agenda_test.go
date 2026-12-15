@@ -34,7 +34,7 @@ func keywordsFixture(t *testing.T, orgText string, kw org.Keywords) *workspace.W
 	if err != nil {
 		t.Fatalf("org.Parse: %v", err)
 	}
-	return &workspace.Workspace{Dir: "agenda-fixture", Files: []*org.File{f}}
+	return fixtureWorkspace("agenda-fixture", []*org.File{f})
 }
 
 func TestAgendaItemRowShowsRepeaterCookie(t *testing.T) {
@@ -350,11 +350,11 @@ func TestSwitchToAgendaAndBackViaCommands(t *testing.T) {
 	}
 
 	m = sendKey(m, ":")
-	m = typeKeys(m, "outline")
+	m = typeKeys(m, "e .")
 	m, _ = sendKeyCmd(m, "enter")
 
-	if m.view != outlineView {
-		t.Fatalf("view after :outline = %v, want outlineView", m.view)
+	if m.view != pathView {
+		t.Fatalf("view after :e . = %v, want pathView", m.view)
 	}
 }
 
@@ -428,8 +428,8 @@ func TestEnterJumpsToSourceFromAgenda(t *testing.T) {
 	m.cursor = agendaIdx
 
 	m = sendKey(m, "enter")
-	if m.view != outlineView {
-		t.Fatalf("view after enter = %v, want outlineView", m.view)
+	if m.view != pathView {
+		t.Fatalf("view after enter = %v, want pathView", m.view)
 	}
 	if m.currentHeadline() != h {
 		t.Errorf("cursor after enter = %v, want the same headline %v", m.currentHeadline(), h)
@@ -474,7 +474,7 @@ func TestAgendaStatusChangeMutatesSameHeadlineAsOutline(t *testing.T) {
 		t.Fatalf("status change in agenda view did not change the keyword")
 	}
 
-	m.switchToView(outlineView)
+	m.switchToView(pathView)
 	if m.rows[outlineIdx].headline.Keyword != h.Keyword {
 		t.Errorf("outline view doesn't reflect the agenda-made change")
 	}
@@ -606,7 +606,7 @@ func linkedToOneOffMeetings(title string, eventIDs ...string) *org.Headline {
 // realistically span at least two files (calendar.org plus wherever the
 // linked entries actually live).
 func meetingsFixture(files ...*org.File) *workspace.Workspace {
-	return &workspace.Workspace{Dir: "meetings-fixture", Files: files}
+	return fixtureWorkspace("meetings-fixture", files)
 }
 
 func TestMeetingsSectionGroupsLinkedItemUnderMeetingHeader(t *testing.T) {
@@ -614,7 +614,7 @@ func TestMeetingsSectionGroupsLinkedItemUnderMeetingHeader(t *testing.T) {
 	meeting := recurringCalendarEventHeadline("instance-1", "series-abc", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute))
 	item := linkedToRecurringMeetings("Follow up on last week's blocker", "series-abc")
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{item}},
 	)
 	m := New(ws)
@@ -660,7 +660,7 @@ func TestMeetingsSectionGroupsLinkedItemUnderMeetingHeader(t *testing.T) {
 func TestMeetingsSectionOmitsOneOffMeetingWithNoLinkedItems(t *testing.T) {
 	now := time.Now()
 	oneOff := calendarEventHeadline("one-off", now.Add(time.Hour), now.Add(90*time.Minute))
-	ws := meetingsFixture(&org.File{Path: "calendar.org", Headlines: []*org.Headline{oneOff}})
+	ws := meetingsFixture(&org.File{Path: ".calendar.org", Headlines: []*org.Headline{oneOff}})
 	m := New(ws)
 	m.switchToView(agendaView)
 
@@ -682,7 +682,7 @@ func TestMeetingsSectionIncludesOneOffMeetingWithLinkedItem(t *testing.T) {
 	meeting := oneOffCalendarEventHeadline("kickoff-1", "Client Kickoff", now.Add(time.Hour), now.Add(2*time.Hour))
 	item := linkedToOneOffMeetings("Bring the proposal deck", "kickoff-1")
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{item}},
 	)
 	m := New(ws)
@@ -708,7 +708,7 @@ func TestMeetingsSectionIncludesOneOffMeetingWithLinkedItem(t *testing.T) {
 func TestMeetingsSectionOmitsRecurringMeetingWithNoLinkedItems(t *testing.T) {
 	now := time.Now()
 	meeting := recurringCalendarEventHeadline("instance-1", "series-abc", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute))
-	ws := meetingsFixture(&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}})
+	ws := meetingsFixture(&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}})
 	m := New(ws)
 	m.switchToView(agendaView)
 
@@ -726,7 +726,7 @@ func TestMeetingsSectionExcludesMeetingsOutsideWindow(t *testing.T) {
 	linkedFar := linkedToRecurringMeetings("Item for far-future series", "series-far")
 	linkedEarly := linkedToRecurringMeetings("Item for early series", "series-early")
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{tooLate, tooEarly}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{tooLate, tooEarly}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{linkedFar, linkedEarly}},
 	)
 	m := New(ws)
@@ -746,7 +746,7 @@ func TestMeetingsSectionIncludesMeetingAlreadyInProgressToday(t *testing.T) {
 	meeting := recurringCalendarEventHeadline("instance-1", "series-abc", "Morning Sync", earlierToday, earlierToday.Add(30*time.Minute))
 	item := linkedToRecurringMeetings("Old business", "series-abc")
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{item}},
 	)
 	m := New(ws)
@@ -770,7 +770,7 @@ func TestMeetingsSectionChronologicalOrder(t *testing.T) {
 	itemLater := linkedToRecurringMeetings("Item for later meeting", "series-later")
 	itemSooner := linkedToRecurringMeetings("Item for sooner meeting", "series-sooner")
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{later, sooner}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{later, sooner}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{itemLater, itemSooner}},
 	)
 	m := New(ws)
@@ -799,7 +799,7 @@ func TestMeetingsSectionItemLinkedToMultipleMeetingsAppearsInEachGroup(t *testin
 	second := recurringCalendarEventHeadline("second", "series-second", "Second Meeting", now.Add(3*time.Hour), now.Add(4*time.Hour))
 	shared := linkedToRecurringMeetings("Cross-cutting item", "series-first", "series-second")
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{first, second}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{first, second}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{shared}},
 	)
 	m := New(ws)
@@ -822,7 +822,7 @@ func TestNAdvancesBetweenAnItemsTwoMeetingRowsInsteadOfStickingOnTheFirst(t *tes
 	second := recurringCalendarEventHeadline("second", "series-second", "Second Meeting", now.Add(3*time.Hour), now.Add(4*time.Hour))
 	shared := linkedToRecurringMeetings("Zzyzx cross-cutting item", "series-first", "series-second")
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{first, second}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{first, second}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{shared}},
 	)
 	m := New(ws)
@@ -860,7 +860,7 @@ func TestMeetingsSectionExcludesDoneAndCancelledLinkedItems(t *testing.T) {
 	cancelled.Keyword = "CANCELLED"
 	pending := linkedToRecurringMeetings("Still open", "series-abc")
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{done, cancelled, pending}},
 	)
 	m := New(ws)
@@ -882,7 +882,7 @@ func TestMeetingHeaderRenderShowsTitleAndTime(t *testing.T) {
 	meeting := recurringCalendarEventHeadline("instance-1", "series-abc", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute))
 	item := linkedToRecurringMeetings("Follow up item", "series-abc")
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{item}},
 	)
 	m := New(ws)
@@ -910,7 +910,7 @@ func TestSearchFindsMeetingHeaderByTitle(t *testing.T) {
 	meeting := recurringCalendarEventHeadline("instance-1", "series-abc", "Weekly Standup Zzyzx", now.Add(time.Hour), now.Add(90*time.Minute))
 	item := linkedToRecurringMeetings("Follow up item", "series-abc")
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{item}},
 	)
 	m := New(ws)
@@ -963,8 +963,8 @@ func TestAgendaJumpToSourceUnfoldsCollapsedAncestors(t *testing.T) {
 	}
 	m.jumpToSource()
 
-	if m.view != outlineView {
-		t.Fatalf("view = %v, want outlineView", m.view)
+	if m.view != pathView {
+		t.Fatalf("view = %v, want pathView", m.view)
 	}
 	if got := m.currentHeadline(); got != child {
 		t.Errorf("cursor headline = %v, want the child under the folded parent", got)

@@ -20,7 +20,7 @@ import (
 func loadDemoCopy(t *testing.T) *workspace.Workspace {
 	t.Helper()
 	dst := t.TempDir()
-	for _, sub := range []string{"", workspace.ReferenceDir} {
+	for _, sub := range []string{"", "reference"} {
 		src := filepath.Join("../../testdata/orgdir", sub)
 		entries, err := os.ReadDir(src)
 		if err != nil {
@@ -42,7 +42,7 @@ func loadDemoCopy(t *testing.T) *workspace.Workspace {
 			}
 		}
 	}
-	ws, err := workspace.Load(dst, org.DefaultKeywords())
+	ws, err := workspace.Load(dst, org.DefaultKeywords(), workspace.Filter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,8 +139,8 @@ func TestRowCachesNeverGoStale(t *testing.T) {
 		keys("/", "e", "enter"), keys("/", "m", "e", "e", "t"), keys("esc"), keys("n"), keys("N"),
 		colon("split"), colon("vsplit"), colon("close"), colon("only"),
 		{ctrl(tea.KeyCtrlW), key("w")}, {ctrl(tea.KeyCtrlW), key("p")},
-		colon("outline"), colon("outline"), colon("agenda"), colon("calendar"), colon("tags"),
-		colon("snippets"), colon("reference"), colon("meeting-tags"), colon("config"),
+		colon("e ."), colon("e reference"), colon("e inbox"), colon("agenda"), colon("calendar"), colon("tags"),
+		colon("snippets"), colon("meeting-tags"), colon("config"),
 		colon("toggleclosed"), colon("review"), colon("next"), colon("prev"),
 		keys("enter"),
 		{tea.WindowSizeMsg{Width: 60, Height: 30}}, {tea.WindowSizeMsg{Width: 140, Height: 45}},

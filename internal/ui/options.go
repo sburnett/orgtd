@@ -25,6 +25,8 @@ func WithConfig(cfg config.Config) Option {
 		m.hideClosedEnabled = true
 		if k, spec := viewForCommand(cfg.DefaultView); spec != nil {
 			m.startView = k
+		} else {
+			m.startPath = cfg.DefaultView // a file or folder (see config.CheckDefaultView)
 		}
 	}
 }
@@ -128,9 +130,9 @@ func WithInboxFile(name string) Option {
 	}
 }
 
-// WithCalendarFile sets the base file name excluded from the outline
-// view and shown instead (grouped by day) in calendarView — the file
-// :sync-calendar writes (e.g. "calendar.org", the default). name == "" is
+// WithCalendarFile sets the base file name excluded from the folder
+// views and shown instead (grouped by day) in calendarView — the file
+// :sync-calendar writes (e.g. ".calendar.org", the default). name == "" is
 // treated as the default.
 func WithCalendarFile(name string) Option {
 	return func(m *Model) {

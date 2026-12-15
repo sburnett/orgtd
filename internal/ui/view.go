@@ -227,9 +227,9 @@ func (m *Model) busyIndicator() string {
 // buffer above (see infoBufferLines), one section per kind rather than
 // squeezed onto this line only when there's room for them.
 func (m *Model) normalStatusLine() string {
-	place := m.ws.Dir
-	if label := m.spec().label; label != "" {
-		place = label
+	place := m.spec().label
+	if place == "" {
+		place = m.scopeLabel()
 	}
 	pos, total := m.entryPosition()
 	line := fmt.Sprintf(" %s  —  item %d/%d", place, pos, total)

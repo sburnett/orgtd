@@ -202,11 +202,7 @@ func (m Model) editorCommand() string {
 // Config.ScratchDir: a leading "~" is expanded, and a relative path is
 // taken from the org dir, wherever orgtd itself was started.
 func (m Model) scratchDir() string {
-	dir := extprog.ExpandHome(m.cfg.ScratchDir)
-	if filepath.IsAbs(dir) {
-		return dir
-	}
-	return filepath.Join(m.ws.Dir, dir)
+	return m.cfg.ScratchPath(m.ws.Dir)
 }
 
 // scratchFilePath returns a path for a new editor buffer under
@@ -555,7 +551,7 @@ func (m *Model) applyEditedEntry(text string, target *org.Headline, insert *inse
 			// from couldn't show it yet; now that it's committed (and
 			// attached to its meeting), it can — see
 			// insertContext.switchToOutline.
-			m.switchToViewNoJump(insert.switchedFrom)
+			m.returnToView(insert.switchedFrom, insert.switchedFromScope)
 			m.focusHeadline(file.Headlines[0])
 		}
 		if insert.thenPickMeeting {

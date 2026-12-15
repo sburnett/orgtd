@@ -17,7 +17,7 @@ func TestCalendarFileExcludedFromOutlineView(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			calendarEventHeadline("abc123", now, now.Add(time.Hour)),
 		},
@@ -25,7 +25,7 @@ func TestCalendarFileExcludedFromOutlineView(t *testing.T) {
 	m := New(ws)
 
 	for _, r := range m.rows {
-		if r.file != nil && filepath.Base(r.file.Path) == "calendar.org" {
+		if r.file != nil && filepath.Base(r.file.Path) == ".calendar.org" {
 			t.Fatalf("calendar.org's file row appears in the outline view")
 		}
 		if r.headline != nil && r.headline.Title == "Meeting abc123" {
@@ -40,7 +40,7 @@ func TestCalendarViewGroupsEventsByDayChronologically(t *testing.T) {
 	dayAfter := now.Add(48 * time.Hour)
 	tomorrow := now.Add(24 * time.Hour)
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			// Deliberately out of chronological file order.
 			calendarEventHeadline("day-after", dayAfter, dayAfter.Add(time.Hour)),
@@ -91,7 +91,7 @@ func TestCalendarViewOrdersEventsWithinADayByStartTime(t *testing.T) {
 	ws := loadFixture(t)
 	base := orgdate.TruncateToDate(time.Now()).Add(9 * time.Hour)
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			calendarEventHeadline("later", base.Add(2*time.Hour), base.Add(3*time.Hour)),
 			calendarEventHeadline("earlier", base, base.Add(time.Hour)),
@@ -122,7 +122,7 @@ func TestCalendarViewOmitsHeadlinesWithoutGCALStart(t *testing.T) {
 	now := time.Now()
 	stray := &org.Headline{Level: 1, Title: "Not a synced event"}
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			calendarEventHeadline("abc123", now, now.Add(time.Hour)),
 			stray,
@@ -172,11 +172,11 @@ func TestCalendarCommandSwitchesViewAndBack(t *testing.T) {
 	}
 
 	m = sendKey(m, ":")
-	m = typeKeys(m, "outline")
+	m = typeKeys(m, "e .")
 	m, _ = sendKeyCmd(m, "enter")
 
-	if m.view != outlineView {
-		t.Fatalf("view after :outline = %v, want outlineView", m.view)
+	if m.view != pathView {
+		t.Fatalf("view after :e . = %v, want pathView", m.view)
 	}
 }
 
@@ -184,7 +184,7 @@ func TestCalendarCommandPositionsCursorOnInProgressMeeting(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			calendarEventHeadline("past", now.Add(-2*time.Hour), now.Add(-1*time.Hour)),
 			calendarEventHeadline("current", now.Add(-15*time.Minute), now.Add(15*time.Minute)),
@@ -203,7 +203,7 @@ func TestCalendarCommandPositionsCursorOnPriorMeetingWhenNoneInProgress(t *testi
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			calendarEventHeadline("older", now.Add(-4*time.Hour), now.Add(-3*time.Hour)),
 			calendarEventHeadline("prior", now.Add(-2*time.Hour), now.Add(-1*time.Hour)),
@@ -222,7 +222,7 @@ func TestCalendarCommandLeavesCursorAtTopWhenNothingHasStarted(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			calendarEventHeadline("soon", now.Add(time.Hour), now.Add(2*time.Hour)),
 			calendarEventHeadline("later", now.Add(3*time.Hour), now.Add(4*time.Hour)),
@@ -276,7 +276,7 @@ func manyDaysCalendarFile(dir string, n int) *org.File {
 		headlines = append(headlines, calendarEventHeadline(
 			strings.Repeat("x", i+1), day, day.Add(time.Hour)))
 	}
-	return &org.File{Path: filepath.Join(dir, "calendar.org"), Headlines: headlines}
+	return &org.File{Path: filepath.Join(dir, ".calendar.org"), Headlines: headlines}
 }
 
 // TestCalendarViewStatusBarStaysAtBottomWhenPaginated is a regression
@@ -374,7 +374,7 @@ func TestCalendarViewSupportsOrdinaryHeadlineCommands(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			calendarEventHeadline("abc123", now, now.Add(time.Hour)),
 		},
@@ -397,7 +397,7 @@ func TestCalendarViewShowsTimeBeforeTitle(t *testing.T) {
 	ws := loadFixture(t)
 	base := orgdate.TruncateToDate(time.Now()).Add(14 * time.Hour)
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			calendarEventHeadline("abc123", base, base.Add(30*time.Minute)),
 		},
@@ -428,7 +428,7 @@ func TestCalendarViewAllDayEventShowsAllDayInsteadOfTime(t *testing.T) {
 	h.SetProperty("GCAL_START", day.Format(time.RFC3339))
 	h.SetProperty("GCAL_END", day.AddDate(0, 0, 1).Format(time.RFC3339))
 	ws.Files = append(ws.Files, &org.File{
-		Path:      filepath.Join(ws.Dir, "calendar.org"),
+		Path:      filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{h},
 	})
 	m := New(ws)
@@ -447,7 +447,7 @@ func TestCalendarEventsAreFoldedByDefault(t *testing.T) {
 	h := calendarEventHeadline("abc123", now, now.Add(time.Hour))
 	h.Body = []string{"  Location: Room 5"}
 	ws.Files = append(ws.Files, &org.File{
-		Path:      filepath.Join(ws.Dir, "calendar.org"),
+		Path:      filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{h},
 	})
 	m := New(ws)
@@ -490,7 +490,7 @@ func TestCalendarViewShowsItemsAttachedToAMeetingByDefault(t *testing.T) {
 	event := calendarEventHeadline("abc123", now, now.Add(time.Hour))
 	linked := linkedToOneOffMeetings("Follow up on budget", "abc123")
 	ws.Files = append(ws.Files,
-		&org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}},
+		&org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}},
 		&org.File{Path: filepath.Join(ws.Dir, "projects.org"), Headlines: []*org.Headline{linked}},
 	)
 	m := New(ws)
@@ -532,7 +532,7 @@ func TestCalendarLinkedItemRowTruncatesLongParentTitleInPlaceTag(t *testing.T) {
 	linked := f.Headlines[0].Children[0]
 	linked.SetProperty("GCAL_EVENT_IDS", "abc123")
 	ws.Files = append(ws.Files,
-		&org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}},
+		&org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}},
 		f,
 	)
 	m := New(ws)
@@ -572,7 +572,7 @@ func TestCalendarViewCapsLongAttendeeTagListKeepingTitleVisible(t *testing.T) {
 	}
 	h.Tags = tags
 	ws.Files = append(ws.Files, &org.File{
-		Path:      filepath.Join(ws.Dir, "calendar.org"),
+		Path:      filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{h},
 	})
 	m := New(ws)
@@ -607,7 +607,7 @@ func TestCalendarViewUnfoldedBodyShowsBeforeLinkedItems(t *testing.T) {
 	event.Body = []string{"  Location: Room 5"}
 	linked := linkedToOneOffMeetings("Follow up on budget", "abc123")
 	ws.Files = append(ws.Files,
-		&org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}},
+		&org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}},
 		&org.File{Path: filepath.Join(ws.Dir, "projects.org"), Headlines: []*org.Headline{linked}},
 	)
 	m := New(ws)
@@ -655,7 +655,7 @@ func TestCalendarViewLinkedItemIndentedDeeperThanEvent(t *testing.T) {
 	event := calendarEventHeadline("abc123", now, now.Add(time.Hour))
 	linked := linkedToOneOffMeetings("Follow up on budget", "abc123")
 	ws.Files = append(ws.Files,
-		&org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}},
+		&org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}},
 		&org.File{Path: filepath.Join(ws.Dir, "projects.org"), Headlines: []*org.Headline{linked}},
 	)
 	m := New(ws)
@@ -676,7 +676,7 @@ func TestCalendarViewNoFoldGlyphForMeetingWithNothingAttached(t *testing.T) {
 	now := time.Now()
 	event := calendarEventHeadline("abc123", now, now.Add(time.Hour)) // no Body, nothing attached
 	ws.Files = append(ws.Files, &org.File{
-		Path:      filepath.Join(ws.Dir, "calendar.org"),
+		Path:      filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{event},
 	})
 	m := New(ws)
@@ -695,7 +695,7 @@ func TestEnterJumpsToSourceFromCalendarLinkedItem(t *testing.T) {
 	event := calendarEventHeadline("abc123", now, now.Add(time.Hour))
 	linked := linkedToOneOffMeetings("Follow up on budget", "abc123")
 	ws.Files = append(ws.Files,
-		&org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}},
+		&org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}},
 		&org.File{Path: filepath.Join(ws.Dir, "projects.org"), Headlines: []*org.Headline{linked}},
 	)
 	m := New(ws)
@@ -707,8 +707,8 @@ func TestEnterJumpsToSourceFromCalendarLinkedItem(t *testing.T) {
 
 	m = sendKey(m, "enter")
 
-	if m.view != outlineView {
-		t.Fatalf("view after enter = %v, want outlineView", m.view)
+	if m.view != pathView {
+		t.Fatalf("view after enter = %v, want pathView", m.view)
 	}
 	if m.currentHeadline() != linked {
 		t.Errorf("cursor after enter = %v, want the linked headline %v", m.currentHeadline(), linked)
@@ -720,7 +720,7 @@ func TestEnterNoopOnCalendarEventRow(t *testing.T) {
 	now := time.Now()
 	event := calendarEventHeadline("abc123", now, now.Add(time.Hour))
 	ws.Files = append(ws.Files, &org.File{
-		Path:      filepath.Join(ws.Dir, "calendar.org"),
+		Path:      filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{event},
 	})
 	m := New(ws)
@@ -738,7 +738,7 @@ func TestCalendarViewStatusLineShowsEventOwnLink(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			calendarEventHeadline("abc123", now, now.Add(time.Hour)),
 		},

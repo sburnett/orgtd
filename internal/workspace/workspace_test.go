@@ -3,7 +3,6 @@ package workspace
 import (
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -73,10 +72,10 @@ func TestLocateToleratesDetachedHeadlines(t *testing.T) {
 	}
 }
 
-func TestLoadIncludesReferenceSubdirectoryOnly(t *testing.T) {
-	dir := t.TempDir()
-	for _, p := range []string{"a.org", "reference/r.org", "reference/deeper/x.org", "other/y.org"} {
-		full := filepath.Join(dir, p)
+func writeOrgFiles(t *testing.T, dir string, paths ...string) {
+	t.Helper()
+	for _, p := range paths {
+		full := filepath.Join(dir, filepath.FromSlash(p))
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -84,35 +83,65 @@ func TestLoadIncludesReferenceSubdirectoryOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ws, err := Load(dir, org.DefaultKeywords())
+}
+
+func loadedRels(ws *Workspace) string {
+	var got []string
+	for _, f := range ws.Files {
+		got = append(got, ws.Rel(f))
+	}
+	return strings.Join(got, " ")
+}
+
+func TestLoadScansSubdirectoriesRecursively(t *testing.T) {
+	dir := t.TempDir()
+	writeOrgFiles(t, dir,
+		"a.org", ".calendar.org", "reference/r.org", "reference/deeper/x.org", "other/y.org",
+		"notes.txt", ".git/z.org", ".hidden/h.org", "scratch/2026/01/02/buf.org", "reference/.#r.org")
+	ws, err := Load(dir, org.DefaultKeywords(), NewFilter(dir, nil, filepath.Join(dir, "scratch")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []string
-	for _, f := range ws.Files {
-		rel, _ := filepath.Rel(dir, f.Path)
-		got = append(got, rel+"="+strconv.FormatBool(ws.IsReference(f)))
-	}
-	want := "a.org=false reference/r.org=true"
-	if strings.Join(got, " ") != want {
-		t.Errorf("files = %v, want %q", got, want)
+	want := ".calendar.org a.org other/y.org reference/deeper/x.org reference/r.org"
+	if got := loadedRels(ws); got != want {
+		t.Errorf("files = %q, want %q", got, want)
 	}
 }
 
-func TestLoadWorksWithoutAReferenceDirectory(t *testing.T) {
+func TestLoadWorksWithNoSubdirectories(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "a.org"), []byte("* hello\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	ws, err := Load(dir, org.DefaultKeywords())
+	writeOrgFiles(t, dir, "a.org")
+	ws, err := Load(dir, org.DefaultKeywords(), Filter{})
 	if err != nil || len(ws.Files) != 1 {
 		t.Fatalf("Load = %v files, err %v; want 1 file, nil", len(ws.Files), err)
 	}
 }
 
+func TestLoadFollowsSymlinkedFiles(t *testing.T) {
+	dir := t.TempDir()
+	writeOrgFiles(t, dir, "elsewhere/real.txt")
+	if err := os.Symlink(filepath.Join(dir, "elsewhere", "real.txt"), filepath.Join(dir, "link.org")); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := Load(dir, org.DefaultKeywords(), Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := loadedRels(ws); got != "link.org" {
+		t.Errorf("files = %q, want link.org", got)
+	}
+}
+
+func TestNewFilterIgnoresAScratchDirOutsideTheOrgDir(t *testing.T) {
+	f := NewFilter("/org", nil, "/elsewhere/scratch", "/org", "/org/s")
+	if len(f.Skip) != 1 || f.Skip[0] != "s" {
+		t.Errorf("Skip = %q, want [s]", f.Skip)
+	}
+}
+
 func TestLoadSkipsIgnoredFiles(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, ReferenceDir), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "reference"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	// Dangling symlinks: reading any of these would fail the whole Load.
@@ -125,7 +154,7 @@ func TestLoadSkipsIgnoredFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ws, err := Load(dir, org.DefaultKeywords(), "archive*.org", "old.org")
+	ws, err := Load(dir, org.DefaultKeywords(), Filter{Ignore: []string{"archive*.org", "old.org"}})
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -135,12 +164,12 @@ func TestLoadSkipsIgnoredFiles(t *testing.T) {
 }
 
 func TestLoadRejectsMalformedIgnorePattern(t *testing.T) {
-	if _, err := Load(t.TempDir(), org.DefaultKeywords(), "["); err == nil {
+	if _, err := Load(t.TempDir(), org.DefaultKeywords(), Filter{Ignore: []string{"["}}); err == nil {
 		t.Error("Load with a malformed pattern = nil error, want one")
 	}
 }
 
-func TestIsNamedExcludesReferenceFiles(t *testing.T) {
+func TestIsNamedMatchesOnlyTheTopLevelFile(t *testing.T) {
 	ws := &Workspace{Dir: "/org"}
 	top := &org.File{Path: "/org/inbox.org"}
 	ref := &org.File{Path: "/org/reference/inbox.org"}

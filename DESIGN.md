@@ -125,12 +125,15 @@ since they feed edit buffers and `gitsync`'s entry hashes.
 
 ### internal/workspace
 
-`Load(dir)` parses every `*.org` directly inside `dir`, plus those
-directly inside `dir/reference/` (`ReferenceDir`) — nothing else is
-scanned — sorted by path. `IsReference(f)` tells a reference file by its
-directory; reference files are ordinary `*org.File`s in `Files`, so
-editing, undo, dirty tracking, and `:w` need no special
-casing. There is no file watching: the directory is read once at
+`Load(dir, kw, filter)` parses every `*.org` file under `dir`, at any
+depth, that the `Filter` includes, sorted by path. `Filter` (built by
+`config.WorkspaceFilter`) leaves out `outline_ignore_files` matches,
+Emacs lock files, and anything inside a dot-directory or the scratch
+directory; dotfiles themselves are included (the UI hides them from its
+folder views). `gitstore` manages exactly the same set of paths, through
+the same `Filter`. Files in subfolders are ordinary `*org.File`s in
+`Files`, so editing, undo, dirty tracking, and `:w` need no special
+casing; `Rel(f)` gives a file's slash-separated path in the workspace. There is no file watching: the directory is read once at
 startup; later changes arrive through the git layer (§6).
 `FileOf(h)` and `Locate(h)` find which file, parent and index a headline
 sits at.
@@ -258,7 +261,7 @@ including its known weak points, so changes can be made deliberately.
 | `closing_note.go` | `closingNoteMode`: the note the status picker asks for when a change completes an entry (`closesAny`), typed in place under each target, and recording it with the change (`withClosingNote`) |
 | `editor.go` | `$EDITOR` round trip: scratch files, entry context, `finishEdit`, and `applyEditedEntry`, which insert mode shares (the command line itself is built by `internal/extprog`) |
 | `insert_mode.go`, `insert_keyword.go`, `insert_timestamp.go`, `insert_tags.go`, `insert_meetings.go`, `insert_note.go`, `insert_fields.go`, `textbuf.go` | Insert mode: editing an entry's text in place (i/I/a/A/o/O/capture), drawn over its rows in the listing; the TODO keyword as a one-character slot set with the status picker's shortcuts; timestamps as one character each, changed through a `gd`-style date prompt; each tag as one character, edited in a tag area at the end of the first line; the meeting properties as one line of attached meetings, each one character, with a slot for attaching more (`gM`); a closing note typed in place (`r`, or the keyword slot); Tab/Shift-Tab moving between those fields in text order; `textBuffer` is the line editor underneath |
-| `edit_file.go` | `:edit`/`:e`: open, load or create a file in the org directory or `reference/` and focus its header; drop a created file again once it is left untouched and unfocused (`dropUntouchedNewFiles`, run after every `Update`); `newFileAction`, the undo step for creating one |
+| `edit_file.go` | `:edit`/`:e`: open a file or folder by its path in the org directory (pathView's scope), loading or creating a file as needed and focusing its header; drop a created file again once it is left untouched and unfocused (`dropUntouchedNewFiles`, run after every `Update`); `newFileAction`, the undo step for creating one; `:e!`; argument completion |
 | `capture.go` | Inserting entries (`o`/`O`/`gC`/`gX`) and calendar-view capture |
 | `urlformat.go`, `format_links.go` | Live URL formatting while editing; the `:format-links` batch (both run formatters through `internal/extprog`) |
 | `gitsave.go` | The Model's side of §6: `gitState`, `:w` (`writeAllResult`/`saveFiles`), reloading what the main branch changed (`reloadChanged`, keeping the cursor via `cursorAnchor`), `:e!` from main (`reloadFromMain`), polling (`startPoll`/`pollCmd`/`finishPoll`), the status-line note |
@@ -297,8 +300,8 @@ function. **Everything that varies per view lives in one `viewSpec`** in
 builder, whether its rows fold, the empty-state message, what Enter does,
 any `open` preparation (calendar, diff), and info-buffer lines —
 and the rest of the package asks the spec instead of switching on
-`m.view`. The views are outline, agenda, config, log, diff, help,
-calendar, meetingTags, tags, snippets and reference. A `row` (`row.go`) carries a `kind`
+`m.view`. The views are path (a file or folder — see below), agenda,
+config, log, diff, help, calendar, meetingTags, tags and snippets. A `row` (`row.go`) carries a `kind`
 (`rowHeadline`, `rowFile`, `rowBody`, `rowSection`, `rowText`,
 `rowAgendaItem`, `rowMeetingHeader`, `rowCalendarEvent`,
 `rowMeetingTagsRecord`, `rowCalendarLinked`, `rowTagsItem`,
@@ -319,29 +322,33 @@ same headline pointer in more than one row; `sameRow` exists to tell
 those rows apart (search `n`/`N` depends on it), which is why `row`
 carries fields such as `meetingItemTitle` and `linkedFromEvent`.
 
-**Reference files** (`reference/*.org`) are in `m.ws.Files` like any
-other, and a view decides what it shows of them: `:reference`
-(`appendReferenceRows`) is the only view that lists them as an outline,
-and it ignores task state (no stale-DONE hiding in `hiddenAsStaleDone`,
-keyword/planning left plain in `renderRowWithBg`, `r`/`R`/`gd` refused by
-`refuseTaskStateInReference`); the plain outline skips them
-(`isNonOutlineFile`) and the agenda's date and Next Actions sections skip
-them. `:tags` and the meetings index (so `:calendar`'s linked items, the
-gutter's ▣ marker and the agenda's Meetings section) deliberately include
-them — tags are how reference is surfaced. Any lookup of a special file by
-base name goes through `m.isNamedFile`, which excludes reference files, so
-`reference/inbox.org` is never the inbox.
+**Files and folders.** `pathView` has no `:command`: `:edit` opens it
+(`editFile`, `editTarget`) on a **scope** — a slash-separated path
+relative to the org directory, kept per window in `window.scope` and per
+jump-list entry, `"."` for the directory itself. A scope that's a file
+shows that file; one that's a folder shows the files directly in it,
+minus dotfiles and the special files (`scopeShows`, `hiddenInFolder`).
+Folders carry no meaning beyond that — every file is an ordinary task
+file to the agenda, `:tags` and the rest. Whatever has to bring an entry
+on screen when the current view may not list it (Enter from the agenda,
+marks, `gc`, a capture, insert mode losing its target) calls
+`showFileOf`, which switches to the folder of the entry's file
+(`homeScope`) unless pathView already shows it.
 
 Special files, by base name from config: the **inbox** file (capture
 target, `:review` source), the **calendar** file (excluded from the
-outline; shown only in `:calendar`; wholesale
+folder views; shown only in `:calendar`; wholesale
 regenerated by sync), and the **meeting-tags** file (excluded from the
-outline; shown in `:meeting-tags`; durable and committed like any other).
+folder views; shown in `:meeting-tags`; durable and committed like any other).
+They live directly in the org directory: `m.isNamedFile` matches only
+there, so `projects/inbox.org` is never the inbox. The calendar and
+meeting-tags files default to dotfile names (`.calendar.org`,
+`.meeting-tags.org`).
 
 ### Windows
 
-A window (`windows.go`) is a view, its rows, cursor, scroll offset and
-jump list — the `window` struct. **`Model` embeds the active window's
+A window (`windows.go`) is a view (and pathView's scope), its rows,
+cursor, scroll offset and jump list — the `window` struct. **`Model` embeds the active window's
 `window`**, so `m.cursor`, `m.rows`, `m.view` always mean the active
 window's and the rest of the package needs no notion of windows. The
 others are parked in the leaves of a layout tree (`m.layout`, a
@@ -424,11 +431,12 @@ several orgtd instances — or orgtd and Emacs, or a `git pull` — are
 reconciled by three-way merges. `internal/gitstore` does it all through
 go-git; `internal/merge3` is the line merge.
 
-**Managed paths.** Only `*.org` directly in the directory or in
-`reference/`, minus `outline_ignore_files` (`Store.IsManaged`), take part.
+**Managed paths.** Only the files the workspace `Filter` includes
+(`Store.IsManaged`; see internal/workspace) take part.
 Every other path is left as the main branch has it. A managed path git
 ignores and doesn't track is written straight to disk instead of
-committed (a gitignored `calendar.org`).
+committed (a gitignored `.calendar.org`); `.gitignore` files in
+subfolders apply to the paths under them.
 
 **Per-file bases.** Each `org.File` keeps `Base`, the bytes it was last
 loaded, reloaded or saved as. A save sends each unsaved file as a
@@ -648,7 +656,8 @@ with its `prompt` and any `infoAbove`/`infoBelow`; enter it by setting
 `m.mode`. `TestEveryModeHasAnUpdateHandler` fails if the spec is missing.
 
 **Add a view.** Add a `viewKind` constant (before `numViews`) and an
-entry in `viewSpecs` (`views.go`): its `command`, `label`, a `build`
+entry in `viewSpecs` (`views.go`): its `command` (only pathView has
+none), `label`, a `build`
 function that appends rows to `dst`, and any of the optional fields
 (`folds`, `empty`, `enter`, `open`, ...). Render any new row flavor by
 adding a `rowKind` and a case in `renderRowWithBg`, and decide how

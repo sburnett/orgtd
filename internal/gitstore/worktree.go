@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/format/index"
 
 	"github.com/sburnett/orgtd/internal/atomicfile"
+	"github.com/sburnett/orgtd/internal/workspace"
 )
 
 // workingFiles reads every managed file in the working tree that git
@@ -28,30 +30,28 @@ import (
 // as a calendar cache, isn't part of the repository at all (see
 // isUntrackedIgnored).
 func (s *Store) workingFiles(tracked files) (files, error) {
+	paths, err := workspace.OrgPaths(s.dir, s.filter)
+	if err != nil {
+		return nil, err
+	}
 	out := files{}
-	matcher := s.ignoreMatcher()
-	for _, dir := range []string{"", "reference/"} {
-		entries, err := os.ReadDir(filepath.Join(s.dir, filepath.FromSlash(dir)))
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
+	ig := s.newIgnores()
+	for _, p := range paths {
+		rel, err := s.Rel(p)
 		if err != nil {
 			return nil, err
 		}
-		for _, e := range entries {
-			rel := dir + e.Name()
-			if !e.Type().IsRegular() || !s.IsManaged(rel) {
-				continue
-			}
-			if _, ok := tracked[rel]; !ok && matcher.Match(strings.Split(rel, "/"), false) {
-				continue
-			}
-			data, err := os.ReadFile(s.Abs(rel))
-			if err != nil {
-				return nil, err
-			}
-			out[rel] = data
+		if fi, err := os.Lstat(p); err != nil || !fi.Mode().IsRegular() {
+			continue // a symbolic link: not a file git would commit as one
 		}
+		if _, ok := tracked[rel]; !ok && ig.match(rel) {
+			continue
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return nil, err
+		}
+		out[rel] = data
 	}
 	return out, nil
 }
@@ -63,37 +63,63 @@ func (s *Store) isUntrackedIgnored(rel string, tracked files) bool {
 	if _, ok := tracked[rel]; ok {
 		return false
 	}
-	return s.ignoreMatcher().Match(strings.Split(rel, "/"), false)
+	return s.newIgnores().match(rel)
 }
 
-// ignoreMatcher reads the ignore rules that can apply to a managed path:
-// .git/info/exclude, the global excludes file, and the .gitignore files
-// in the org directory and reference/. (A managed path is never deeper,
-// so no other .gitignore can apply.)
-func (s *Store) ignoreMatcher() gitignore.Matcher {
-	var ps []gitignore.Pattern
+// ignores answers whether git ignores a path, from the rules that can
+// apply to it: .git/info/exclude, the global excludes file, and the
+// .gitignore in the org directory and in each directory between it and
+// the path. Each directory's .gitignore is read once, when first needed.
+type ignores struct {
+	dir    string
+	base   []gitignore.Pattern
+	perDir map[string][]gitignore.Pattern // by slash-separated directory, "" for the org directory
+}
+
+func (s *Store) newIgnores() *ignores {
+	ig := &ignores{dir: s.dir, perDir: map[string][]gitignore.Pattern{}}
 	if global, err := gitignore.LoadGlobalPatterns(osfs.New("/")); err == nil {
-		ps = append(ps, global...)
+		ig.base = append(ig.base, global...)
 	}
-	readFile := func(p string, domain []string) {
-		f, err := os.Open(p)
-		if err != nil {
-			return
+	ig.base = append(ig.base, readIgnoreFile(filepath.Join(s.gitDir, "info", "exclude"), nil)...)
+	return ig
+}
+
+// match reports whether git ignores rel, a file.
+func (ig *ignores) match(rel string) bool {
+	ps := slices.Clone(ig.base)
+	parts := strings.Split(rel, "/")
+	for i := range parts {
+		dir := strings.Join(parts[:i], "/")
+		dps, ok := ig.perDir[dir]
+		if !ok {
+			dps = readIgnoreFile(filepath.Join(ig.dir, filepath.FromSlash(dir), ".gitignore"), parts[:i])
+			ig.perDir[dir] = dps
 		}
-		defer f.Close()
-		sc := bufio.NewScanner(f)
-		for sc.Scan() {
-			line := sc.Text()
-			if strings.HasPrefix(line, "#") || strings.TrimSpace(line) == "" {
-				continue
-			}
-			ps = append(ps, gitignore.ParsePattern(line, domain))
-		}
+		ps = append(ps, dps...)
 	}
-	readFile(filepath.Join(s.gitDir, "info", "exclude"), nil)
-	readFile(filepath.Join(s.dir, ".gitignore"), nil)
-	readFile(filepath.Join(s.dir, "reference", ".gitignore"), []string{"reference"})
-	return gitignore.NewMatcher(ps)
+	return gitignore.NewMatcher(ps).Match(parts, false)
+}
+
+// readIgnoreFile parses the gitignore file at p, whose patterns apply
+// within domain (the path components of the directory it's in). A
+// missing file has none.
+func readIgnoreFile(p string, domain []string) []gitignore.Pattern {
+	f, err := os.Open(p)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	var ps []gitignore.Pattern
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := sc.Text()
+		if strings.HasPrefix(line, "#") || strings.TrimSpace(line) == "" {
+			continue
+		}
+		ps = append(ps, gitignore.ParsePattern(line, slices.Clone(domain)))
+	}
+	return ps
 }
 
 // outsideEdits compares the working tree to tracked (the main branch's

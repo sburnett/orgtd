@@ -6,19 +6,6 @@ import (
 	"unicode/utf8"
 )
 
-// refuseTaskStateInReference reports whether the current view is
-// :reference, where TODO state and deadlines are deliberately ignored
-// (see appendReferenceRows) — setting one there would have no visible
-// effect, so r/R and gd refuse with a message instead of silently doing
-// something invisible.
-func (m *Model) refuseTaskStateInReference() bool {
-	if m.view != referenceView {
-		return false
-	}
-	m.message = "Reference entries have no task state or deadline — see :outline"
-	return true
-}
-
 // startSetDeadline ("gd") puts the current entry into insert mode with
 // the caret on its deadline's date, ready for Enter to change it (see
 // insert_timestamp.go). With no deadline yet, it adds a "DEADLINE: "

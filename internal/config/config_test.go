@@ -391,7 +391,7 @@ func TestDurationString(t *testing.T) {
 }
 
 func TestLoadRejectsUnknownDefaultView(t *testing.T) {
-	for _, v := range []string{"help", "config", "log", "Agenda", "nope"} {
+	for _, v := range []string{"help", "config", "log", "../up", "/abs"} {
 		path := writeConfig(t, fmt.Sprintf("default_view = %q\n", v))
 		if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "default_view") {
 			t.Errorf("Load(default_view = %q) error = %v, want one naming default_view", v, err)
@@ -401,6 +401,26 @@ func TestLoadRejectsUnknownDefaultView(t *testing.T) {
 		path := writeConfig(t, fmt.Sprintf("default_view = %q\n", v))
 		if _, err := Load(path); err != nil {
 			t.Errorf("Load(default_view = %q) = %v, want nil", v, err)
+		}
+	}
+}
+
+func TestCheckDefaultViewPath(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "projects"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "projects", "house.org"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for v, ok := range map[string]bool{
+		"agenda": true, "": true, ".": true, "projects": true, "projects/": true,
+		"projects/house": true, "projects/house.org": true,
+		"nope": false, "outline": false, "projects/house.org.org": false,
+	} {
+		c := Config{DefaultView: v}
+		if err := c.CheckDefaultViewPath(dir); (err == nil) != ok {
+			t.Errorf("CheckDefaultViewPath(%q) = %v, want ok %v", v, err, ok)
 		}
 	}
 }

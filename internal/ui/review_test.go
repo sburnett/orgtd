@@ -14,7 +14,7 @@ func TestReviewCommandTogglesPercentRegisterWithoutChangingView(t *testing.T) {
 		m = typeKeys(m, cmd)
 		m, _ = sendKeyCmd(m, "enter")
 
-		if m.view != outlineView || m.cursor != cursor {
+		if m.view != pathView || m.cursor != cursor {
 			t.Fatalf(":%s changed the view (%v) or cursor (%d→%d)", cmd, m.view, cursor, m.cursor)
 		}
 		if m.reviewTarget == nil || m.reviewTarget.Title != "Call the vet about Fido's checkup" {
@@ -53,7 +53,7 @@ func TestReviewWorksInEveryView(t *testing.T) {
 		t.Errorf("agenda view's info buffer is empty, want the %% register")
 	}
 	m = typeKeys(m, "gc")
-	if m.view != outlineView || m.currentHeadline() != first {
+	if m.view != pathView || m.currentHeadline() != first {
 		t.Errorf("gc from agenda: view = %v, cursor on %v, want the target in the outline", m.view, m.currentHeadline())
 	}
 }
@@ -592,8 +592,8 @@ func TestNextAndPrevCommandsNoopOutsideReviewView(t *testing.T) {
 	m = typeKeys(m, "next")
 	m, _ = sendKeyCmd(m, "enter")
 
-	if m.view != outlineView {
-		t.Errorf("view after :next outside review = %v, want unchanged outlineView", m.view)
+	if m.view != pathView {
+		t.Errorf("view after :next outside review = %v, want unchanged pathView", m.view)
 	}
 	if m.message == "" {
 		t.Error("expected a message explaining :next only works while reviewing")

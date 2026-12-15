@@ -549,11 +549,7 @@ func (m Model) entryContent(r row, bg lipgloss.TerminalColor) rowContent {
 		}
 	}
 
-	titleParts := m.renderKeywordAndTitle(h, bg)
-	if m.view == referenceView {
-		titleParts = m.renderPlainTitle(h, bg)
-	}
-	title := joinBg(titleParts, bg)
+	title := joinBg(m.renderKeywordAndTitle(h, bg), bg)
 
 	// A folded entry shows how many descendants it's hiding.
 	if m.hasFoldableContent(h) && m.isFolded(h) {
@@ -562,10 +558,7 @@ func (m Model) entryContent(r row, bg lipgloss.TerminalColor) rowContent {
 		}
 	}
 
-	metas := m.tagsMeta(h, h.Tags, bg)
-	if m.view != referenceView {
-		metas = append(metas, m.planningMeta(h, bg)...)
-	}
+	metas := append(m.tagsMeta(h, h.Tags, bg), m.planningMeta(h, bg)...)
 
 	// Guides carry on down a wrapped row's later lines, including its
 	// own (see renderBodyLineWithBg), standing in for the fold column.
@@ -671,7 +664,7 @@ func (m *Model) overflows(h *org.Headline) bool {
 		}
 		total += metaGap + w
 	}
-	if !isEvent && m.view != referenceView {
+	if !isEvent {
 		if ts := planningSummary(h); ts != "" {
 			total += metaGap + lipgloss.Width(ts)
 		}

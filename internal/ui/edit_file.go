@@ -5,52 +5,54 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/sburnett/orgtd/internal/org"
-	"github.com/sburnett/orgtd/internal/workspace"
 )
 
-// editFile runs ":edit <file>" (":e"), vim's "open this file": the
-// cursor goes to the file's header row — in :reference for a file in
-// reference/, in :outline for any other. If the file isn't loaded yet it
-// is first added to the workspace: loaded from disk if something outside
-// orgtd created it, or else as a new, empty file that exists only in
-// memory until ":w" — like vim, nothing touches disk until it's saved,
-// and a new file left unedited is never written, nor kept: once the cursor
-// leaves it, it's dropped again (see dropUntouchedNewFiles), so a mistyped
-// name leaves nothing behind. arg is relative to the org
-// directory — "notes", "notes.org" and "reference/wifi" are all fine; the
-// ".org" extension is added if missing, and nothing outside the org
-// directory and its reference/ subdirectory is accepted, since no other
-// directory is ever scanned (see workspace.Load).
+// editFile runs ":edit <path>" (":e"), vim's "open this file", given a
+// path relative to the org directory. A folder ("." for the org directory
+// itself, "projects", "projects/") switches the window to pathView
+// showing the org files directly in it (see scopeShows); a file shows
+// just that file, with the cursor on its header row. "notes",
+// "notes.org" and "projects/house" are all files: ".org" is added if
+// missing, unless the path names a folder (on disk, or holding a loaded
+// file). See editTarget for what's refused.
+//
+// If a file isn't loaded yet it is first added to the workspace: loaded
+// from disk if something outside orgtd created it, or else as a new,
+// empty file that exists only in memory until ":w" — like vim, nothing
+// touches disk until it's saved, and a new file left unedited is never
+// written, nor kept: once the cursor leaves it, it's dropped again (see
+// dropUntouchedNewFiles), so a mistyped name leaves nothing behind.
 //
 // The calendar and meeting-tags files have no header row in the views
 // that show them, so for those it just opens that view.
 func (m *Model) editFile(arg string) {
 	if arg == "" {
-		m.message = "Usage: :edit <file> — e.g. :e notes, or :e reference/wifi"
+		m.message = "Usage: :edit <file or folder> — e.g. :e notes, :e projects/, or :e . for the org directory"
 		return
 	}
-	rel, err := editTarget(arg)
+	rel, isDir, err := m.editTarget(arg)
 	if err != nil {
 		m.message = err.Error()
 		return
 	}
-	if workspace.Ignored(filepath.Base(rel), m.cfg.OutlineIgnoreFiles) {
-		m.message = rel + " is ignored by outline_ignore_files"
+	if isDir {
+		m.switchToPath(rel)
 		return
 	}
-	path := filepath.Join(m.ws.Dir, rel)
+	abs := filepath.Join(m.ws.Dir, filepath.FromSlash(rel))
 
 	origin, _ := m.jumpEntryAt(m.cursor)
-	f := m.loadedFile(path)
+	f := m.loadedFile(abs)
 	created := false
 	if f == nil {
-		f, created, err = m.addFile(path)
+		f, created, err = m.addFile(abs)
 		if err != nil {
 			m.message = err.Error()
 			return
@@ -62,18 +64,15 @@ func (m *Model) editFile(arg string) {
 		m.openView(calendarView)
 	case m.isNamedFile(f, m.cfg.MeetingTagsFile):
 		m.openView(meetingTagsView)
-	case m.ws.IsReference(f):
-		m.switchToView(referenceView)
-		m.focusFile(f)
 	default:
-		m.switchToView(outlineView)
+		m.switchToPath(rel)
 		m.focusFile(f)
 	}
 	if created {
 		m.markOpenedNew(f)
 		// Undoable: u takes the file away again. Its save point counts
 		// this step, so the file still reads as unchanged.
-		m.history.push(&newFileAction{f: f, origin: origin, view: m.view})
+		m.history.push(&newFileAction{f: f, origin: origin, view: m.view, scope: m.scope})
 		m.history.markSaved(f)
 		m.recomputeDirty()
 		m.message = fmt.Sprintf("%q [New]", rel)
@@ -98,6 +97,7 @@ type newFileAction struct {
 	f      *org.File
 	origin jumpEntry // where ":edit" was typed
 	view   viewKind  // the view ":edit" opened the file in
+	scope  string    // and its scope, if that's pathView
 }
 
 func (a *newFileAction) apply(m *Model) *org.Headline {
@@ -123,8 +123,8 @@ func (a *newFileAction) revert(m *Model) *org.Headline {
 
 func (a *newFileAction) focus(m *Model, applied bool) {
 	if applied {
-		if m.view != a.view {
-			m.switchToViewNoJump(a.view)
+		if m.view != a.view || a.view == pathView && cleanScope(m.scope) != cleanScope(a.scope) {
+			m.returnToView(a.view, a.scope)
 		}
 		m.focusFile(a.f)
 		return
@@ -232,12 +232,16 @@ func (m *Model) reloadFile(arg string) {
 			return
 		}
 	} else {
-		rel, err := editTarget(arg)
+		rel, isDir, err := m.editTarget(arg)
 		if err != nil {
 			m.message = err.Error()
 			return
 		}
-		if f = m.loadedFile(filepath.Join(m.ws.Dir, rel)); f == nil {
+		if isDir {
+			m.message = ":e! reloads a file, and " + arg + " is a folder"
+			return
+		}
+		if f = m.loadedFile(filepath.Join(m.ws.Dir, filepath.FromSlash(rel))); f == nil {
 			m.message = rel + " isn't loaded — :e " + arg + " opens it"
 			return
 		}
@@ -276,29 +280,60 @@ func (m *Model) swapFile(old, newFile *org.File) {
 	m.clearRefsForFile(old)
 }
 
-// editTarget turns :edit's argument into a path relative to the org
-// directory — "name.org" or "reference/name.org" — or an error whose text
-// is the message to show.
-func editTarget(arg string) (string, error) {
-	parts := strings.Split(arg, "/")
-	inReference := len(parts) == 2 && parts[0] == workspace.ReferenceDir
-	if inReference {
-		parts = parts[1:]
+// editTarget turns :edit's argument into a slash-separated path relative
+// to the org directory, and whether it names a folder: "." (the org
+// directory itself), one ending in "/", one that's a directory on disk,
+// or one holding a loaded file (a new one, not yet saved). Anything else
+// is a file, with ".org" added if it's missing. err's text is the message
+// to show: for a path outside the org directory, a backslash (kept out
+// everywhere, so paths read the same on every platform), a folder orgtd
+// never scans (a dot-directory, the scratch directory — see
+// workspace.Filter), or a file it ignores (outline_ignore_files, an
+// Emacs lock file).
+func (m *Model) editTarget(arg string) (rel string, isDir bool, err error) {
+	if strings.Contains(arg, `\`) {
+		return "", false, fmt.Errorf("Invalid path %q", arg)
 	}
-	if len(parts) != 1 {
-		return "", fmt.Errorf("Only files in the org directory or %s/ can be edited", workspace.ReferenceDir)
+	if path.IsAbs(arg) || strings.HasPrefix(arg, "~") {
+		return "", false, fmt.Errorf("%s: paths are relative to the org directory, e.g. :e projects/house", arg)
 	}
-	name := parts[0]
-	if name == "" || strings.HasPrefix(name, ".") || strings.Contains(name, `\`) {
-		return "", fmt.Errorf("Invalid file name %q", name)
+	clean := path.Clean(arg)
+	if clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", false, fmt.Errorf("%s is outside the org directory", arg)
 	}
-	if filepath.Ext(name) != ".org" {
-		name += ".org"
+	filter := m.cfg.WorkspaceFilter(m.ws.Dir)
+	isDir = clean == "." || strings.HasSuffix(arg, "/") || m.isFolder(clean)
+	if isDir {
+		if !filter.ScansDir(clean) {
+			return "", false, fmt.Errorf("%s/ isn't scanned for org files", clean)
+		}
+		return clean, true, nil
 	}
-	if inReference {
-		return workspace.ReferenceDir + "/" + name, nil
+	if path.Ext(clean) != ".org" {
+		clean += ".org"
 	}
-	return name, nil
+	if !filter.ScansDir(path.Dir(clean)) {
+		return "", false, fmt.Errorf("%s/ isn't scanned for org files", path.Dir(clean))
+	}
+	if !filter.Includes(clean) {
+		return "", false, fmt.Errorf("%s is ignored by outline_ignore_files", clean)
+	}
+	return clean, false, nil
+}
+
+// isFolder reports whether rel (clean, slash-separated, relative to the
+// org directory) is a folder: a directory on disk, or the folder of some
+// loaded file.
+func (m *Model) isFolder(rel string) bool {
+	if fi, err := os.Stat(filepath.Join(m.ws.Dir, filepath.FromSlash(rel))); err == nil && fi.IsDir() {
+		return true
+	}
+	for _, f := range m.ws.Files {
+		if strings.HasPrefix(m.ws.Rel(f), rel+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // loadedFile returns the workspace file at path, or nil.
@@ -328,29 +363,50 @@ func (m *Model) addFile(path string) (f *org.File, created bool, err error) {
 	return f, created, nil
 }
 
-// completeEditArg lists the ":edit" arguments starting with partial: the
-// ".org" files directly in the org directory, "reference/" itself, and the
-// files in it — each whether already loaded or only on disk (so a file
-// created from a shell can be found without knowing its name by heart).
+// completeEditArg lists the ":edit" arguments starting with partial,
+// one level at a time, as a shell does: the org files and folders in the
+// folder partial's last "/" leaves off at — each whether already loaded
+// or only on disk (so a file created from a shell can be found without
+// knowing its name by heart) — folders ending in "/". Dotfiles are
+// listed only once partial's last part starts with ".".
 func (m *Model) completeEditArg(partial string) []string {
-	seen := map[string]bool{workspace.ReferenceDir + "/": true}
-	for _, dir := range []string{"", workspace.ReferenceDir} {
-		entries, _ := os.ReadDir(filepath.Join(m.ws.Dir, dir))
-		for _, e := range entries {
-			if !e.IsDir() && filepath.Ext(e.Name()) == ".org" && !strings.HasPrefix(e.Name(), ".") {
-				seen[filepath.Join(dir, e.Name())] = true
-			}
+	dir := partial[:strings.LastIndex(partial, "/")+1] // "" or "projects/"
+	showDot := strings.HasPrefix(partial[len(dir):], ".")
+	filter := m.cfg.WorkspaceFilter(m.ws.Dir)
+	seen := map[string]bool{}
+	add := func(cand string) {
+		name := strings.TrimSuffix(cand[len(dir):], "/")
+		if strings.HasPrefix(name, ".") && !showDot {
+			return
+		}
+		seen[cand] = true
+	}
+
+	entries, _ := os.ReadDir(filepath.Join(m.ws.Dir, filepath.FromSlash(dir)))
+	for _, e := range entries {
+		rel := dir + e.Name()
+		switch {
+		case e.IsDir() && filter.ScansDir(rel):
+			add(rel + "/")
+		case !e.IsDir() && filter.Includes(rel):
+			add(rel)
 		}
 	}
 	for _, f := range m.ws.Files {
-		if rel, err := filepath.Rel(m.ws.Dir, f.Path); err == nil {
-			seen[filepath.ToSlash(rel)] = true
+		rel := m.ws.Rel(f)
+		if !strings.HasPrefix(rel, dir) {
+			continue
+		}
+		if sub, _, nested := strings.Cut(rel[len(dir):], "/"); nested {
+			add(dir + sub + "/")
+		} else {
+			add(rel)
 		}
 	}
 
 	var matches []string
 	for cand := range seen {
-		if strings.HasPrefix(cand, partial) && !workspace.Ignored(filepath.Base(cand), m.cfg.OutlineIgnoreFiles) {
+		if strings.HasPrefix(cand, partial) {
 			matches = append(matches, cand)
 		}
 	}

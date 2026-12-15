@@ -58,7 +58,7 @@ func load(groupDir string) (*loaded, error) {
 	config.Overlay(&cfg, repoCfg, config.LayerRepo, nil)
 	cfg.ApplyDefaults()
 	kw := cfg.OrgKeywords()
-	ws, err := workspace.Load(dir, kw, cfg.OutlineIgnoreFiles...)
+	ws, err := workspace.Load(dir, kw, cfg.WorkspaceFilter(dir))
 	if err != nil {
 		return nil, err
 	}
@@ -263,10 +263,22 @@ func (l *loaded) flatEntry(h *org.Headline) entry {
 	return l.toEntry(f, h, idx, false, nil)
 }
 
+// referenceDir is the subdirectory the iOS app shows as reference
+// material (see isReference).
+const referenceDir = "reference"
+
+// isReference reports whether f lives directly in the workspace's
+// reference/ subdirectory: what the iOS app shows on its Reference tab,
+// with task state ignored, rather than in its outline. (The desktop UI
+// has no such distinction any more; this is the iOS app's own.)
+func (l *loaded) isReference(f *org.File) bool {
+	return filepath.Clean(filepath.Dir(f.Path)) == filepath.Join(filepath.Clean(l.ws.Dir), referenceDir)
+}
+
 // isOutlineFile is the plain outline's file set: not reference material,
 // not the calendar or meeting-tags file.
 func (l *loaded) isOutlineFile(f *org.File) bool {
-	return !l.ws.IsReference(f) && !l.ws.IsNamed(f, l.cfg.CalendarFile) && !l.ws.IsNamed(f, l.cfg.MeetingTagsFile)
+	return !l.isReference(f) && !l.ws.IsNamed(f, l.cfg.CalendarFile) && !l.ws.IsNamed(f, l.cfg.MeetingTagsFile)
 }
 
 // dateInputRe picks the date and optional time out of a timestamp's

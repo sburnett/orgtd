@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -26,6 +25,7 @@ import (
 	"github.com/gofrs/flock"
 
 	"github.com/sburnett/orgtd/internal/org"
+	"github.com/sburnett/orgtd/internal/workspace"
 )
 
 // ErrNotRepo is returned by Open when the directory isn't the root of a
@@ -45,7 +45,7 @@ type Store struct {
 	gitDir     string // dir/.git
 	mainBranch string
 	id         string // this instance's ID; see newInstanceID
-	ignore     []string
+	filter     workspace.Filter
 	keywords   org.Keywords // for parsing files to describe commits
 
 	instanceLock *flock.Flock
@@ -82,15 +82,15 @@ type Store struct {
 
 // Open checks that dir is the root of a git repository, and takes this
 // instance's lock (held until Close or process exit; see Orphans).
-// mainBranch is the branch saves go to. ignore holds the
-// outline_ignore_files globs: matching files are never managed. kw is
+// mainBranch is the branch saves go to. filter says which files are
+// managed (see IsManaged): the same one the workspace is loaded with. kw is
 // the keyword set commit messages parse files with (see
 // org.CommitMessage).
 //
 // Open succeeds whatever branch HEAD is on; Save refuses unless it's
 // mainBranch (see CheckBranch), since a save moves mainBranch and
 // updates the working tree.
-func Open(dir, mainBranch string, ignore []string, kw org.Keywords) (*Store, error) {
+func Open(dir, mainBranch string, filter workspace.Filter, kw org.Keywords) (*Store, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -113,7 +113,7 @@ func Open(dir, mainBranch string, ignore []string, kw org.Keywords) (*Store, err
 		gitDir:     gitDir,
 		mainBranch: mainBranch,
 		id:         newInstanceID(),
-		ignore:     ignore,
+		filter:     filter,
 		keywords:   kw,
 	}
 	if err := os.MkdirAll(filepath.Join(gitDir, "orgtd", "instances"), 0o755); err != nil {
@@ -391,28 +391,14 @@ func headOf(repo *git.Repository, name plumbing.ReferenceName) (plumbing.Hash, e
 }
 
 // IsManaged reports whether rel (slash-separated, relative to the org
-// directory) is a file orgtd manages: a *.org file directly in the org
-// directory or directly in reference/, whose base name doesn't match an
+// directory) is a file orgtd manages: an org file the workspace Filter
+// includes — a *.org file at any depth, outside dot-directories and the
+// scratch directory, whose base name doesn't match an
 // outline_ignore_files glob. Only managed paths take part in merges;
 // every other path in the repository is left as it is on the main
 // branch.
 func (s *Store) IsManaged(rel string) bool {
-	if path.Ext(rel) != ".org" {
-		return false
-	}
-	dir, name := path.Split(rel)
-	if dir != "" && dir != "reference/" {
-		return false
-	}
-	if strings.HasPrefix(name, ".") {
-		return false
-	}
-	for _, g := range s.ignore {
-		if ok, _ := path.Match(g, name); ok {
-			return false
-		}
-	}
-	return true
+	return s.filter.Includes(rel)
 }
 
 // Rel converts an absolute path inside the org directory to the

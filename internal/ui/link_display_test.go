@@ -159,7 +159,7 @@ func TestStatusBarShowsCalendarEventLinkWithMeetingNameAsTitle(t *testing.T) {
 	calHeadline.SetProperty("GCAL_EVENT_ID", "abc123")
 	calHeadline.SetProperty("GCAL_HTML_LINK", "https://calendar.google.com/event?eid=abc123")
 	ws.Files = append(ws.Files, &org.File{
-		Path:      filepath.Join(ws.Dir, "calendar.org"),
+		Path:      filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{calHeadline},
 	})
 	m := New(ws)
@@ -212,7 +212,7 @@ func TestStatusBarCalendarEventLinkSurvivesCalendarOrgAgingOut(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			calendarEventHeadline("abc123", now.Add(-15*time.Minute), now.Add(45*time.Minute)),
 		},
@@ -225,7 +225,7 @@ func TestStatusBarCalendarEventLinkSurvivesCalendarOrgAgingOut(t *testing.T) {
 	// Simulate :sync-calendar re-syncing calendar.org after the meeting has
 	// aged out of its window: the cached headline for "abc123" is gone.
 	for i, f := range m.ws.Files {
-		if strings.HasSuffix(f.Path, "calendar.org") {
+		if strings.HasSuffix(f.Path, ".calendar.org") {
 			m.ws.Files[i] = &org.File{Path: f.Path}
 		}
 	}
@@ -252,7 +252,7 @@ func TestStatusBarRecurringMeetingLinkSurvivesSeriesDroppingOffCalendar(t *testi
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 		},
@@ -275,7 +275,7 @@ func TestStatusBarRecurringMeetingLinkSurvivesSeriesDroppingOffCalendar(t *testi
 	// or simply aged out of every future sync): calendar.org no longer
 	// has any headline for it.
 	for i, f := range m.ws.Files {
-		if strings.HasSuffix(f.Path, "calendar.org") {
+		if strings.HasSuffix(f.Path, ".calendar.org") {
 			m.ws.Files[i] = &org.File{Path: f.Path}
 		}
 	}

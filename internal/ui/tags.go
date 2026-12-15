@@ -12,30 +12,28 @@ import (
 // appendTagsRows appends the rows for tagsView: one flush-left
 // section-header row per distinct tag used anywhere in the workspace
 // (excluding calendar_file/meeting_tags_file — see WithCalendarFile/
-// Config.MeetingTagsFile — the same two files the outline view itself
-// excludes, since a synced calendar event's attendee/"recurring" tags,
+// Config.MeetingTagsFile — the same two files the folder views
+// exclude, since a synced calendar event's attendee/"recurring" tags,
 // and a meeting-tags.org record's own tag, aren't outline entries to
 // catalog here), tags sorted alphabetically, each followed by every
 // headline carrying that tag, ordered by CREATED (oldest first, same as
 // linkedMeetingItems — see orgdate.CreatedTime) rather than by file/tree
 // position. An entry with more than one tag legitimately appears once
-// under each — reference entries (see workspace.Workspace.IsReference)
-// included, which is how reference material gets surfaced by topic.
+// under each — from every file in every folder, which is how material
+// filed away in a subfolder gets surfaced by topic.
 // Subject to the same stale-DONE hiding as the outline (see
-// hiddenAsStaleDone) — :toggleclosed affects this view the same way —
-// except for reference entries, which have no task state to age out.
+// hiddenAsStaleDone) — :toggleclosed affects this view the same way.
 // The generated session tags (see displayTags) count too, so every entry
 // with a Claude Code session is listed under the Claude tag, and every
 // one with an agy conversation under the agy tag.
 func (m *Model) appendTagsRows(dst *[]row) {
 	byTag := make(map[string][]*org.Headline)
 	for _, f := range m.ws.Files {
-		if m.isNamedFile(f, m.cfg.CalendarFile) || m.isNamedFile(f, m.cfg.MeetingTagsFile) {
+		if m.isSpecialFile(f) {
 			continue
 		}
-		isRef := m.ws.IsReference(f)
 		org.Walk(f.Headlines, func(h *org.Headline) {
-			if !isRef && m.hiddenAsStaleDone(h) {
+			if m.hiddenAsStaleDone(h) {
 				return
 			}
 			for _, tag := range m.displayTags(h, h.Tags) {

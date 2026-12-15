@@ -82,7 +82,7 @@ func main() {
 	// meanwhile — see internal/gitstore. Opening takes this instance's
 	// lock, which the OS drops when the process exits, however it exits.
 	kw := cfg.OrgKeywords()
-	store, err := gitstore.Open(cfg.OrgDir, cfg.MainBranch, cfg.OutlineIgnoreFiles, kw)
+	store, err := gitstore.Open(cfg.OrgDir, cfg.MainBranch, cfg.WorkspaceFilter(cfg.OrgDir), kw)
 	if err != nil {
 		log.Printf("opening the org directory: %v", err)
 		fmt.Fprintf(os.Stderr, "orgtd: %v\n", err)
@@ -112,8 +112,12 @@ func main() {
 		warnings = append(warnings, "Recovered unsaved edits from a crashed orgtd — :recover to save them, :recover drop to discard")
 	}
 
-	ws, err := workspace.Load(cfg.OrgDir, kw, cfg.OutlineIgnoreFiles...)
+	ws, err := workspace.Load(cfg.OrgDir, kw, cfg.WorkspaceFilter(cfg.OrgDir))
 	if err != nil {
+		fmt.Fprintf(os.Stderr, "orgtd: %v\n", err)
+		os.Exit(1)
+	}
+	if err := cfg.CheckDefaultViewPath(cfg.OrgDir); err != nil {
 		fmt.Fprintf(os.Stderr, "orgtd: %v\n", err)
 		os.Exit(1)
 	}

@@ -234,8 +234,8 @@ func TestSwitchViewPushesJumpAndCtrlOReturnsAcrossViews(t *testing.T) {
 	}
 
 	m = sendKey(m, "ctrl+o")
-	if m.view != outlineView {
-		t.Fatalf("view after ctrl+o = %v, want outlineView", m.view)
+	if m.view != pathView {
+		t.Fatalf("view after ctrl+o = %v, want pathView", m.view)
 	}
 	if m.currentHeadline() != originHeadline {
 		t.Errorf("cursor after ctrl+o = %v, want back on %q", m.currentHeadline(), originHeadline.Title)
@@ -259,7 +259,7 @@ func TestJumpForwardReturnsToViewOnlyPosition(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			calendarEventHeadline("abc123", now.Add(time.Hour), now.Add(2*time.Hour)),
 		},
@@ -279,8 +279,8 @@ func TestJumpForwardReturnsToViewOnlyPosition(t *testing.T) {
 	}
 
 	m = sendKey(m, "ctrl+o")
-	if m.view != outlineView {
-		t.Fatalf("view after ctrl+o = %v, want outlineView", m.view)
+	if m.view != pathView {
+		t.Fatalf("view after ctrl+o = %v, want pathView", m.view)
 	}
 	if m.currentHeadline() == nil || m.currentHeadline().Title != "Call the vet about Fido's checkup" {
 		t.Fatalf("ctrl+o didn't return to origin")
@@ -303,10 +303,11 @@ func TestJumpForwardReturnsToEmptyView(t *testing.T) {
 	// shows up in the outline but nowhere in the agenda, so the agenda
 	// ends up with zero rows while the outline still has one to jump
 	// from.
+	dir := t.TempDir()
 	ws := &workspace.Workspace{
-		Dir: t.TempDir(),
+		Dir: dir,
 		Files: []*org.File{{
-			Path:      filepath.Join(t.TempDir(), "todo.org"),
+			Path:      filepath.Join(dir, "todo.org"),
 			Headlines: []*org.Headline{{Level: 1, Keyword: "TODO", Title: "Someday maybe"}},
 		}},
 	}
@@ -327,7 +328,7 @@ func TestJumpForwardReturnsToEmptyView(t *testing.T) {
 	}
 
 	m = sendKey(m, "ctrl+o")
-	if m.view != outlineView || m.cursor != origin {
+	if m.view != pathView || m.cursor != origin {
 		t.Fatalf("ctrl+o didn't return to origin: view=%v cursor=%d", m.view, m.cursor)
 	}
 
@@ -370,9 +371,9 @@ func TestGThenIIsTwoKeyChordNotSingleG(t *testing.T) {
 
 func TestForgetJumpsToKeepsPositionAndMergesDuplicates(t *testing.T) {
 	gone, other := &org.File{Path: "gone.org"}, &org.File{Path: "other.org"}
-	a := jumpEntry{view: outlineView, file: other}
+	a := jumpEntry{view: pathView, file: other}
 	b := jumpEntry{view: agendaView}
-	n := jumpEntry{view: outlineView, file: gone}
+	n := jumpEntry{view: pathView, file: gone}
 	w := window{jumpList: []jumpEntry{a, n, a, b, n}, jumpPos: 3}
 	w.forgetJumpsTo(gone)
 	if len(w.jumpList) != 2 || w.jumpList[0] != a || w.jumpList[1] != b || w.jumpPos != 1 {

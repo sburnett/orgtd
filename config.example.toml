@@ -45,8 +45,10 @@
 # too (the default).
 # format_links_url_formatter = "url2org --batch"
 
-# The view orgtd opens in, named by its ":" command: agenda, outline,
-# calendar, reference, tags, snippets or meeting-tags. Default: agenda.
+# What orgtd opens in: a view named by its ":" command (agenda,
+# calendar, tags, snippets or meeting-tags), or else a file or folder,
+# relative to org_dir, as :edit takes it ("." for org_dir itself,
+# "projects", "notes.org"). Default: agenda.
 # default_view = "agenda"
 
 # How many days ahead of today the agenda view's "Upcoming" section
@@ -61,12 +63,12 @@
 # inbox_file = "inbox.org"
 
 # Base name of the file (e.g. the one :sync-calendar writes, below)
-# excluded from the outline view and shown instead, grouped by day, in
-# the :calendar view. Default: calendar.org.
-# calendar_file = "calendar.org"
+# excluded from the folder views and shown instead, grouped by day, in
+# the :calendar view. Default: .calendar.org.
+# calendar_file = ".calendar.org"
 
 # Files orgtd never loads: globs matched against each file's base name
-# (* and ? as in a shell), in org_dir and reference/ alike. Their entries
+# (* and ? as in a shell), in org_dir and every folder under it. Their entries
 # appear nowhere. Default: none.
 # outline_ignore_files = ["archive*.org", "old.org"]
 

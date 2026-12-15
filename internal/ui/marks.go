@@ -39,8 +39,8 @@ func (m *Model) setMark(letter rune) {
 
 // jumpToMark ("'<letter>") moves the cursor to the headline marked
 // letter. If it isn't present among the current view's rows (e.g. it
-// has no due date and the current view is agenda), this switches to
-// outline view first, since every headline is reachable there.
+// has no due date and the current view is agenda), this switches to the
+// folder holding it first (see showFileOf).
 func (m *Model) jumpToMark(letter rune) {
 	h, ok := m.marks[letter]
 	if !ok {
@@ -49,7 +49,7 @@ func (m *Model) jumpToMark(letter rune) {
 	}
 	m.pushJump()
 	if !m.rowsContainHeadline(h) {
-		m.switchToViewNoJump(outlineView)
+		m.showFileOf(h)
 	}
 	m.focusHeadline(h)
 }

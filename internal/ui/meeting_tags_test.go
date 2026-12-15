@@ -30,7 +30,7 @@ func TestGtOnCalendarEntryCreatesMeetingTagsEntry(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	event := calendarEventHeadline("abc123", now, now.Add(time.Hour))
-	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}})
+	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}})
 	m := New(ws)
 	m.switchToView(calendarView)
 
@@ -64,7 +64,7 @@ func TestGtOnCalendarEntryRecurringSeriesUsesRecurringID(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	event := recurringCalendarEventHeadline("instance-1", "series-abc", "Weekly Standup", now, now.Add(time.Hour))
-	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}})
+	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}})
 	m := New(ws)
 	m.switchToView(calendarView)
 
@@ -83,7 +83,7 @@ func TestGtOnCalendarEntryAddingSecondTagKeepsFirst(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	event := calendarEventHeadline("abc123", now, now.Add(time.Hour))
-	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}})
+	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}})
 	m := New(ws)
 	m.switchToView(calendarView)
 
@@ -104,7 +104,7 @@ func TestGtOnCalendarEntryRetypingTagRemovesIt(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	event := calendarEventHeadline("abc123", now, now.Add(time.Hour))
-	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}})
+	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}})
 	m := New(ws)
 	m.switchToView(calendarView)
 
@@ -125,7 +125,7 @@ func TestGtOnCalendarEntryRemovingLastTagPrunesEntry(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	event := calendarEventHeadline("abc123", now, now.Add(time.Hour))
-	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}})
+	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}})
 	m := New(ws)
 	m.switchToView(calendarView)
 
@@ -142,7 +142,7 @@ func TestGtOnCalendarEntryRejectsRecurringTag(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	event := calendarEventHeadline("abc123", now, now.Add(time.Hour))
-	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}})
+	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}})
 	m := New(ws)
 	m.switchToView(calendarView)
 
@@ -160,7 +160,7 @@ func TestGtOnCalendarEntryUndoRedo(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	event := calendarEventHeadline("abc123", now, now.Add(time.Hour))
-	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}})
+	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}})
 	m := New(ws)
 	m.switchToView(calendarView)
 
@@ -184,12 +184,12 @@ func TestGtTagCompletionIncludesExistingMeetingTag(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	event := calendarEventHeadline("abc123", now, now.Add(time.Hour))
-	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}})
+	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}})
 	m := New(ws)
 	m.switchToView(calendarView)
 	m = gtOnCalendarRow(t, m, "Meeting abc123", "bob_project")
 
-	m.switchToView(outlineView)
+	m.switchToView(pathView)
 	m.cursor = findRow(t, m, "Implement the Bubble Tea viewer")
 	m = sendKey(m, "g")
 	m = sendKey(m, "t")
@@ -213,8 +213,8 @@ func TestMeetingTagLinksTaskInAgendaAndCalendar(t *testing.T) {
 	tagsEntry.SetProperty("MEETING_TAG_EVENT_IDS", "kickoff-1")
 	item := &org.Headline{Level: 1, Title: "Prep slides", Tags: []string{"bob_project"}}
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}},
-		&org.File{Path: "meeting-tags.org", Headlines: []*org.Headline{tagsEntry}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}},
+		&org.File{Path: ".meeting-tags.org", Headlines: []*org.Headline{tagsEntry}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{item}},
 	)
 	m := New(ws)
@@ -250,7 +250,7 @@ func TestMeetingTagSurvivesSyncCalendarResync(t *testing.T) {
 
 	now := time.Now()
 	event := calendarEventHeadline("abc123", now, now.Add(time.Hour))
-	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}})
+	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}})
 	m.rebuildRows()
 	m = gtOnCalendarRow(t, m, "Meeting abc123", "bob_project")
 
@@ -263,7 +263,7 @@ func TestMeetingTagSurvivesSyncCalendarResync(t *testing.T) {
 	// fresh occurrence of the same meeting (same GCAL_EVENT_ID, a new
 	// headline object — exactly what finishSyncCalendar does).
 	fresh := calendarEventHeadline("abc123", now.Add(24*time.Hour), now.Add(25*time.Hour))
-	result := calendarsync.Result{File: &org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{fresh}}}
+	result := calendarsync.Result{File: &org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{fresh}}}
 	updated, _ := m.Update(syncCalendarMsg{result: result})
 	m = updated.(Model)
 
@@ -279,8 +279,8 @@ func TestCalendarRowShowsMeetingTagOverlay(t *testing.T) {
 	tagsEntry := &org.Headline{Level: 1, Title: "Client Kickoff", Tags: []string{"bob_project"}}
 	tagsEntry.SetProperty("MEETING_TAG_EVENT_IDS", "kickoff-1")
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}},
-		&org.File{Path: "meeting-tags.org", Headlines: []*org.Headline{tagsEntry}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}},
+		&org.File{Path: ".meeting-tags.org", Headlines: []*org.Headline{tagsEntry}},
 	)
 	m := New(ws)
 
@@ -304,11 +304,11 @@ func TestMeetingTagsCommandSwitchesViewAndBack(t *testing.T) {
 	}
 
 	m = sendKey(m, ":")
-	m = typeKeys(m, "outline")
+	m = typeKeys(m, "e .")
 	m, _ = sendKeyCmd(m, "enter")
 
-	if m.view != outlineView {
-		t.Fatalf("view after :outline = %v, want outlineView", m.view)
+	if m.view != pathView {
+		t.Fatalf("view after :e . = %v, want pathView", m.view)
 	}
 }
 
@@ -316,11 +316,11 @@ func TestMeetingTagsFileExcludedFromOutlineView(t *testing.T) {
 	ws := loadFixture(t)
 	tagsEntry := &org.Headline{Level: 1, Title: "Client Kickoff", Tags: []string{"bob_project"}}
 	tagsEntry.SetProperty("MEETING_TAG_EVENT_IDS", "kickoff-1")
-	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, "meeting-tags.org"), Headlines: []*org.Headline{tagsEntry}})
+	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, ".meeting-tags.org"), Headlines: []*org.Headline{tagsEntry}})
 	m := New(ws)
 
 	for _, r := range m.rows {
-		if r.file != nil && filepath.Base(r.file.Path) == "meeting-tags.org" {
+		if r.file != nil && filepath.Base(r.file.Path) == ".meeting-tags.org" {
 			t.Fatalf("meeting-tags.org's file row appears in the outline view")
 		}
 		if r.headline == tagsEntry {
@@ -347,7 +347,7 @@ func TestConfigViewShowsMeetingTagsFile(t *testing.T) {
 
 	found := false
 	for _, r := range m.rows {
-		if strings.Contains(stripANSI(r.text), "Meeting tags file: meeting-tags.org") {
+		if strings.Contains(stripANSI(r.text), "Meeting tags file: .meeting-tags.org") {
 			found = true
 		}
 	}
@@ -365,8 +365,8 @@ func TestMeetingTagsViewNestsMatchingOneOffEvent(t *testing.T) {
 	record := &org.Headline{Level: 1, Title: "Client Kickoff", Tags: []string{"bob_project"}}
 	record.SetProperty("MEETING_TAG_EVENT_IDS", "kickoff-1")
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{event}},
-		&org.File{Path: "meeting-tags.org", Headlines: []*org.Headline{record}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{event}},
+		&org.File{Path: ".meeting-tags.org", Headlines: []*org.Headline{record}},
 	)
 	m := New(ws)
 	m.switchToView(meetingTagsView)
@@ -410,8 +410,8 @@ func TestMeetingTagsViewNestsEveryRecurringOccurrence(t *testing.T) {
 	ws := meetingsFixture(
 		// Deliberately out of chronological order, so a passing test can't
 		// be an accident of file order.
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{later, earlier}},
-		&org.File{Path: "meeting-tags.org", Headlines: []*org.Headline{record}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{later, earlier}},
+		&org.File{Path: ".meeting-tags.org", Headlines: []*org.Headline{record}},
 	)
 	m := New(ws)
 	m.switchToView(meetingTagsView)
@@ -436,8 +436,8 @@ func TestMeetingTagsViewNestsNothingForStaleID(t *testing.T) {
 	record := &org.Headline{Level: 1, Title: "Long-gone meeting", Tags: []string{"bob_project"}}
 	record.SetProperty("MEETING_TAG_EVENT_IDS", "no-longer-synced")
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: nil},
-		&org.File{Path: "meeting-tags.org", Headlines: []*org.Headline{record}},
+		&org.File{Path: ".calendar.org", Headlines: nil},
+		&org.File{Path: ".meeting-tags.org", Headlines: []*org.Headline{record}},
 	)
 	m := New(ws)
 	m.switchToView(meetingTagsView)
@@ -455,7 +455,7 @@ func TestMeetingTagsViewNestedEventSupportsGt(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	event := calendarEventHeadline("abc123", now, now.Add(time.Hour))
-	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}})
+	ws.Files = append(ws.Files, &org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}})
 	m := New(ws)
 	m.switchToView(calendarView)
 	m = gtOnCalendarRow(t, m, "Meeting abc123", "bob_project")
@@ -482,12 +482,12 @@ func TestMeetingTagsViewNestedEventSupportsGt(t *testing.T) {
 }
 
 // TestMeetingTagsViewHasNoFileHeaderRow: unlike the plain outline,
-// meetingTagsView shows no "meeting-tags.org" file-header row — same as
-// calendarView, which shows no "calendar.org" header either.
+// meetingTagsView shows no ".meeting-tags.org" file-header row — same as
+// calendarView, which shows no ".calendar.org" header either.
 func TestMeetingTagsViewHasNoFileHeaderRow(t *testing.T) {
 	record := &org.Headline{Level: 1, Title: "Client Kickoff", Tags: []string{"bob_project"}}
 	record.SetProperty("MEETING_TAG_EVENT_IDS", "kickoff-1")
-	ws := meetingsFixture(&org.File{Path: "meeting-tags.org", Headlines: []*org.Headline{record}})
+	ws := meetingsFixture(&org.File{Path: ".meeting-tags.org", Headlines: []*org.Headline{record}})
 	m := New(ws)
 	m.switchToView(meetingTagsView)
 
@@ -514,8 +514,8 @@ func TestMeetingTagsViewNestedEventVisualIndentIsCappedAtOneLevel(t *testing.T) 
 	record := &org.Headline{Level: 1, Title: "Client Kickoff", Tags: []string{"bob_project"}}
 	record.SetProperty("MEETING_TAG_EVENT_IDS", "kickoff-1")
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{event}},
-		&org.File{Path: "meeting-tags.org", Headlines: []*org.Headline{record}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{event}},
+		&org.File{Path: ".meeting-tags.org", Headlines: []*org.Headline{record}},
 	)
 	m := New(ws)
 	m.switchToView(meetingTagsView)
@@ -544,8 +544,8 @@ func TestMeetingTagsViewLAndHNavigateToAndFromNestedEvent(t *testing.T) {
 	record := &org.Headline{Level: 1, Title: "Client Kickoff", Tags: []string{"bob_project"}}
 	record.SetProperty("MEETING_TAG_EVENT_IDS", "kickoff-1")
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{event}},
-		&org.File{Path: "meeting-tags.org", Headlines: []*org.Headline{record}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{event}},
+		&org.File{Path: ".meeting-tags.org", Headlines: []*org.Headline{record}},
 	)
 	m := New(ws)
 	m.switchToView(meetingTagsView)
@@ -570,7 +570,7 @@ func TestMeetingTagsViewLAndHNavigateToAndFromNestedEvent(t *testing.T) {
 func TestMeetingTagsViewRecordRowOmitsIndentAndFoldColumns(t *testing.T) {
 	record := &org.Headline{Level: 1, Title: "Client Kickoff", Tags: []string{"bob_project"}}
 	record.SetProperty("MEETING_TAG_EVENT_IDS", "kickoff-1")
-	ws := meetingsFixture(&org.File{Path: "meeting-tags.org", Headlines: []*org.Headline{record}})
+	ws := meetingsFixture(&org.File{Path: ".meeting-tags.org", Headlines: []*org.Headline{record}})
 	m := New(ws)
 	m.switchToView(meetingTagsView)
 	if len(m.rows) != 1 {
@@ -622,8 +622,8 @@ func TestMeetingTagsOOnNestedEventCapturesToInboxAndAttaches(t *testing.T) {
 		record := &org.Headline{Level: 1, Title: "Meeting abc123", Tags: []string{"bob_project"}}
 		record.SetProperty("MEETING_TAG_EVENT_IDS", "abc123")
 		ws.Files = append(ws.Files,
-			&org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}},
-			&org.File{Path: filepath.Join(ws.Dir, "meeting-tags.org"), Headlines: []*org.Headline{record}},
+			&org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}},
+			&org.File{Path: filepath.Join(ws.Dir, ".meeting-tags.org"), Headlines: []*org.Headline{record}},
 		)
 		m := New(ws)
 		m.switchToView(meetingTagsView)
@@ -665,8 +665,8 @@ func TestMeetingTagsOOnNestedEventCapturesToInboxAndAttaches(t *testing.T) {
 			t.Errorf("key %q: calendar.org headlines = %v, want untouched (just the original event)", key, calendarFile.Headlines)
 		}
 
-		if m.view != outlineView {
-			t.Errorf("key %q: view = %v, want outlineView (meetingTagsView has no nested listing to land the cursor on)", key, m.view)
+		if m.view != pathView {
+			t.Errorf("key %q: view = %v, want pathView (meetingTagsView has no nested listing to land the cursor on)", key, m.view)
 		}
 		if current := m.currentHeadline(); current == nil || current.Title != "Follow up on budget numbers" {
 			t.Errorf("key %q: cursor headline = %v, want the newly captured entry", key, current)

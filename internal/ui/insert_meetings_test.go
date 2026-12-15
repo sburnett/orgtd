@@ -27,7 +27,7 @@ func meetingsModel(t *testing.T, attached ...string) (Model, *org.Headline) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 			recurringCalendarEventHeadline("planning-1", "series-planning", "Sprint Planning", now.Add(2*time.Hour), now.Add(3*time.Hour)),

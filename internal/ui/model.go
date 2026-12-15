@@ -228,9 +228,12 @@ type Model struct {
 	hideClosedEnabled bool
 
 	// startView is the view New opens in: cfg.DefaultView, as installed
-	// by WithConfig. Tests that build a Model from individual options
-	// leave it at outlineView.
+	// by WithConfig — or, if cfg.DefaultView names a file or folder
+	// instead, pathView showing startPath, opened as ":edit startPath"
+	// would. Tests that build a Model from individual options leave them
+	// at pathView on the org directory.
 	startView viewKind
+	startPath string
 
 	// syncingCalendar guards against starting a second :sync-calendar
 	// while one is in flight — unlike :format-links, a sync never touches
@@ -292,11 +295,15 @@ func New(ws *workspace.Workspace, opts ...Option) Model {
 	m.bareURLRe = extprog.BareURLRegexp(m.cfg.URLFormatterPrefixes)
 	m.seedLastCalendarSync()
 	m.rebuildRows()
-	if m.startView != outlineView {
+	switch {
+	case m.startView != pathView:
 		// Through the view's own open hook, so :calendar lands on the
 		// current meeting as it does when typed. Nothing came before the
 		// first view, so there's nowhere for ctrl-o to go back to.
 		m.openView(m.startView)
+		m.jumpList, m.jumpPos = nil, 0
+	case m.startPath != "":
+		m.editFile(m.startPath)
 		m.jumpList, m.jumpPos = nil, 0
 	}
 	return m
@@ -319,7 +326,7 @@ func (m Model) Init() tea.Cmd {
 // isNamedFile reports whether f is the workspace file whose base name is
 // name — one of the configured special files (inbox, calendar,
 // meeting-tags), which live directly in the org directory: a file of the
-// same name in reference/ is just reference material, not that file.
+// same name in a subfolder is an ordinary file, not that one.
 func (m *Model) isNamedFile(f *org.File, name string) bool {
 	return m.ws.IsNamed(f, name)
 }

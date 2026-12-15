@@ -230,8 +230,9 @@ func (m *Model) insertHeadlineAt(f *org.File, parent *org.Headline, idx, level i
 		// The current view doesn't list the new entry (a capture from
 		// the agenda, say): type it in place in the outline instead,
 		// where it does show up — see insertContext.switchedFrom.
-		ctx.switchedFrom, ctx.switched = m.view, true
-		m.switchToView(outlineView)
+		ctx.switchedFrom, ctx.switchedFromScope, ctx.switched = m.view, m.scope, true
+		m.pushJump()
+		m.showFileOf(tentative)
 		m.focusHeadline(tentative)
 	}
 	m.enterInsertMode(tentative, &ctx, caretAtTitle)

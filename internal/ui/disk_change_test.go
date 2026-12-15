@@ -21,7 +21,7 @@ func diskChangeFixture(t *testing.T) (Model, string) {
 		t.Fatal(err)
 	}
 	initRepo(t, dir)
-	ws, err := workspace.Load(dir, org.DefaultKeywords())
+	ws, err := workspace.Load(dir, org.DefaultKeywords(), workspace.Filter{})
 	if err != nil {
 		t.Fatal(err)
 	}

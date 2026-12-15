@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/sburnett/orgtd/internal/org"
-	"github.com/sburnett/orgtd/internal/workspace"
 )
 
 // writeBatchFakeFormatter writes a shell script suitable as a batch
@@ -90,7 +89,7 @@ func TestCollectFormatLinksTargetsOrdersMultipleURLsInOneField(t *testing.T) {
 // pasted into an event's description) would just be redone, or lost,
 // on the next sync.
 func TestCollectFormatLinksTargetsSkipsCalendarFile(t *testing.T) {
-	calEvent, err := org.Parse(strings.NewReader("* Standup https://example.com/meet\n"), "calendar.org", org.DefaultKeywords())
+	calEvent, err := org.Parse(strings.NewReader("* Standup https://example.com/meet\n"), ".calendar.org", org.DefaultKeywords())
 	if err != nil {
 		t.Fatalf("org.Parse: %v", err)
 	}
@@ -505,7 +504,7 @@ func TestFinishFormatLinksIsOneUndoStepPerFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("org.Parse: %v", err)
 	}
-	ws := &workspace.Workspace{Dir: "multi-file-fixture", Files: []*org.File{fileA, fileB}}
+	ws := fixtureWorkspace("multi-file-fixture", []*org.File{fileA, fileB})
 	script := writeBatchFakeFormatter(t, `echo "[[$line][Formatted]]"`)
 	m := New(ws, WithURLFormatter(script))
 	hA := fileA.Headlines[0]

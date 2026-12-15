@@ -29,7 +29,7 @@ type insertSession struct {
 	buf    textBuffer
 
 	// keywords is whether the first line's TODO keyword is a slot of its
-	// own (see insert_keyword.go) — everywhere but :reference — and
+	// own (see insert_keyword.go) — always, for an entry — and
 	// onKeyword whether the caret is on it, rather than at buf's row/col.
 	keywords  bool
 	onKeyword bool
@@ -98,7 +98,7 @@ func (m *Model) enterInsertMode(h *org.Headline, insert *insertContext, caret ca
 	case caretAtLineEnd:
 		buf.col, _ = splitTitleTags(buf.lines[0]) // the title's end, before any tags
 	}
-	m.ins = insertSession{target: h, insert: insert, buf: buf, keywords: m.view != referenceView}
+	m.ins = insertSession{target: h, insert: insert, buf: buf, keywords: true}
 	m.collapseMeetings()
 	if caret == caretAtLineStart && m.ins.keywords {
 		m.enterKeywordSlot()
@@ -109,13 +109,8 @@ func (m *Model) enterInsertMode(h *org.Headline, insert *insertContext, caret ca
 
 // titleStartCol is where "i" puts the caret on line, h's first buffer
 // line: past its TODO keyword and priority cookie ("TODO [#A] "), at the
-// start of the title text itself, which is what's usually edited. In
-// :reference, which shows a keyword as plain title text (see
-// renderPlainTitle), that's the very start of the line instead.
+// start of the title text itself, which is what's usually edited.
 func (m *Model) titleStartCol(h *org.Headline, line string) int {
-	if m.view == referenceView {
-		return 0
-	}
 	var prefix string
 	if h.Keyword != "" {
 		prefix += h.Keyword + " "
@@ -311,15 +306,15 @@ func (m *Model) insertInline() bool {
 // keepInsertTargetInView keeps the cursor on the entry insert mode is
 // editing, the only place the buffer is drawn, should anything that
 // runs meanwhile (a background calendar sync, a resize) rebuild the
-// rows out from under it — falling back to the outline, which lists
-// every entry, if the current view no longer shows it at all.
+// rows out from under it — falling back to the entry's own folder (see
+// showFileOf) if the current view no longer shows it at all.
 func (m *Model) keepInsertTargetInView() {
 	if !m.inInsertSession() || m.currentHeadline() == m.ins.target {
 		return
 	}
 	m.focusHeadline(m.ins.target)
 	if m.currentHeadline() != m.ins.target {
-		m.switchToViewNoJump(outlineView)
+		m.showFileOf(m.ins.target)
 		m.focusHeadline(m.ins.target)
 	}
 }

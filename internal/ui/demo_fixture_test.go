@@ -20,7 +20,7 @@ var demoNow = time.Date(2026, 10, 6, 10, 0, 0, 0, time.Local)
 // testdata/minimal instead.
 func loadDemo(t *testing.T) *workspace.Workspace {
 	t.Helper()
-	ws, err := workspace.Load("../../testdata/orgdir", org.DefaultKeywords())
+	ws, err := workspace.Load("../../testdata/orgdir", org.DefaultKeywords(), workspace.Filter{})
 	if err != nil {
 		t.Fatalf("workspace.Load: %v", err)
 	}
@@ -44,7 +44,7 @@ func TestDemoMeetingReferencesResolve(t *testing.T) {
 	events := map[string]bool{}
 	recurring := map[string]bool{}
 	for _, f := range ws.Files {
-		if !strings.HasSuffix(f.Path, "calendar.org") {
+		if !strings.HasSuffix(f.Path, ".calendar.org") {
 			continue
 		}
 		org.Walk(f.Headlines, func(h *org.Headline) {
@@ -69,7 +69,7 @@ func TestDemoMeetingReferencesResolve(t *testing.T) {
 					t.Errorf("%q: GCAL_RECURRING_EVENT_IDS names %s, not in calendar.org", h.Title, id)
 				}
 			}
-			if strings.HasSuffix(f.Path, "meeting-tags.org") && h.Title == "Planning cadence" {
+			if strings.HasSuffix(f.Path, ".meeting-tags.org") && h.Title == "Planning cadence" {
 				for _, id := range strings.Fields(h.Properties["MEETING_TAG_EVENT_IDS"]) {
 					if !events[id] {
 						t.Errorf("Planning cadence names %s, not in calendar.org", id)
@@ -82,7 +82,7 @@ func TestDemoMeetingReferencesResolve(t *testing.T) {
 
 func TestDemoEveryViewHasContent(t *testing.T) {
 	for name, v := range map[string]viewKind{
-		"outline": outlineView, "agenda": agendaView, "calendar": calendarView,
+		"edit .": pathView, "agenda": agendaView, "calendar": calendarView,
 		"meeting-tags": meetingTagsView, "tags": tagsView,
 	} {
 		m := New(loadDemo(t), fixedClock(demoNow))
@@ -100,7 +100,7 @@ func TestDemoOutlineHasDeepNestingAndHidesCalendar(t *testing.T) {
 		if r.kind == rowHeadline && r.headline.Level > deepest {
 			deepest = r.headline.Level
 		}
-		if r.kind == rowFile && strings.HasSuffix(r.file.Path, "calendar.org") {
+		if r.kind == rowFile && strings.HasSuffix(r.file.Path, ".calendar.org") {
 			t.Errorf("calendar.org appears in the outline view")
 		}
 	}

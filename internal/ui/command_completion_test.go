@@ -171,7 +171,7 @@ func TestCommonPrefixHelper(t *testing.T) {
 		{[]string{"agenda"}, "agenda"},
 		{[]string{"w", "wq", "write"}, "w"},
 		{[]string{"quit", "quit!"}, "quit"},
-		{[]string{"outline", "outline"}, "outline"},
+		{[]string{"agenda", "agenda"}, "agenda"},
 	}
 	for _, c := range cases {
 		if got := commonPrefix(c.in); got != c.want {
@@ -191,6 +191,9 @@ func TestTabCompletesEditArgumentUniquely(t *testing.T) {
 
 func TestTabEditArgumentListsAmbiguousMatchesAndExtendsCommonPrefix(t *testing.T) {
 	m := New(loadFixture(t))
+	if err := os.MkdirAll(filepath.Join(m.ws.Dir, "reference"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	m = typeKeys(m, ":edit ")
 	m = sendKey(m, "tab")
 	for _, want := range []string{"inbox.org", "projects.org", "reference/"} {
@@ -205,6 +208,9 @@ func TestTabEditArgumentListsAmbiguousMatchesAndExtendsCommonPrefix(t *testing.T
 
 func TestTabEditArgumentCompletesIntoReferenceDirectory(t *testing.T) {
 	m := New(loadFixture(t))
+	if err := os.MkdirAll(filepath.Join(m.ws.Dir, "reference"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	m = typeKeys(m, ":e r")
 	m = sendKey(m, "tab")
 	if m.commandInput != "e reference/" {

@@ -40,15 +40,15 @@ orgtd --dir ~/org
 | `--url-formatter` | `url_formatter` | *(disabled)* | External program invoked as `<prog> <url>` to convert a bare URL typed while editing into an org-mode link (its stdout replaces the URL). May include extra arguments, e.g. `myformatter --template "a template"` — split shell-style (a double- or single-quoted argument can contain spaces), and a leading `~` in any word is expanded, same as typing it in a shell. Also used by `:format-links` (see below) unless `--format-links-url-formatter` overrides it |
 | `--url-formatter-prefixes` | `url_formatter_prefixes` | *(none)* | Extra bare-URL prefixes recognized beyond `http://`/`https://`, e.g. `bit.ly/` or `go/` for shortlinks — comma-separated on the flag, a TOML array in the config file. Each is only matched at a word boundary, so `go/` won't match inside `embargo/foo`. A link to one is also clickable in the outline, as `http://` plus the link (see Links, under Views) |
 | `--format-links-url-formatter` | `format_links_url_formatter` | *(same as `url_formatter`)* | External program `:format-links` (see below) invokes in batch mode — called with no trailing URL argument, it should instead read URLs one per line from stdin and print the same number of formatted lines to stdout. Configured separately from `url_formatter` since a batch-capable command may differ from (or take different arguments than) whatever handles a single URL while editing |
-| `--default-view` | `default_view` | `agenda` | The view orgtd opens in, named by its `:` command: `agenda`, `outline`, `calendar`, `reference`, `tags`, `snippets` or `meeting-tags`. Anything else stops orgtd at startup |
+| `--default-view` | `default_view` | `agenda` | What orgtd opens in: a view named by its `:` command — `agenda`, `calendar`, `tags`, `snippets` or `meeting-tags` — or else a file or folder, relative to `--dir`, as `:edit` takes it (`.` for `--dir` itself, `projects`, `notes.org`; see Views, below). A path with nothing there (no such folder, nor file with or without `.org`), or one outside `--dir`, stops orgtd at startup, as does naming `config`, `log` or `help` |
 | `--agenda-days` | `agenda_window_days` | `14` | How many days ahead the agenda view's "Upcoming" section covers |
 | `--snippets-days` | `snippets_window_days` | `7` | How many days, today included, the `:snippets` view looks back over |
 | `--inbox-file` | `inbox_file` | `inbox.org` | Base name of the file `:review` treats as the inbox |
-| `--calendar-file` | `calendar_file` | `calendar.org` | Base name of the file (e.g. the one `:sync-calendar` writes) excluded from the outline view and shown instead, grouped by day, in the `:calendar` view |
-| `--meeting-tags-file` | `meeting_tags_file` | `meeting-tags.org` | Base name of the file holding durable meeting tags (see Tag-based meeting links, below) — excluded from the outline view and shown instead, as an editable outline of its own, in the `:meeting-tags` view |
-| `--outline-ignore-files` | `outline_ignore_files` | *(none)* | Files orgtd never loads, so their entries appear nowhere — globs (`*`, `?`, as in a shell) matched against each file's base name, in `--dir` and `reference/` alike, e.g. `archive*.org`; comma-separated on the flag, a TOML array in the config file. `:edit` refuses them too. A malformed glob stops orgtd at startup |
+| `--calendar-file` | `calendar_file` | `.calendar.org` | Base name of the file (e.g. the one `:sync-calendar` writes) excluded from the folder views and shown instead, grouped by day, in the `:calendar` view. A dotfile by default, so it's hidden from other tools' listings too |
+| `--meeting-tags-file` | `meeting_tags_file` | `.meeting-tags.org` | Base name of the file holding durable meeting tags (see Tag-based meeting links, below) — excluded from the folder views and shown instead, as an editable outline of its own, in the `:meeting-tags` view |
+| `--outline-ignore-files` | `outline_ignore_files` | *(none)* | Files orgtd never loads, so their entries appear nowhere — globs (`*`, `?`, as in a shell) matched against each file's base name, in `--dir` and every folder under it alike, e.g. `archive*.org`; comma-separated on the flag, a TOML array in the config file. `:edit` refuses them too. A malformed glob stops orgtd at startup |
 | `--scratch-dir` | `scratch_dir` | `scratch` | Directory every `$EDITOR` buffer is written to and kept in (see Editing, below). A leading `~` is expanded, and a relative path is relative to `--dir`, so it can live outside the org directory, e.g. `~/.local/state/orgtd/scratch`. Created when first needed |
-| `--hide-closed-after` | `hide_closed_after` | `5m` | How long after an item's `CLOSED` timestamp it's hidden from the outline view (and its whole subtree with it), as a duration: `5m`, `1h30m`, `24h`. `:toggleclosed` shows everything again, and toggles back |
+| `--hide-closed-after` | `hide_closed_after` | `5m` | How long after an item's `CLOSED` timestamp it's hidden from the file and folder views (and its whole subtree with it), as a duration: `5m`, `1h30m`, `24h`. `:toggleclosed` shows everything again, and toggles back |
 | `--main-branch` | `main_branch` | `main` | The git branch every save commits to. `--dir` must be the root of a git repository with this branch checked out — see Saving and git, below |
 | `--merge-tool` | `merge_tool` | *(same as `editor`)* | Command `:resolve` runs on files a save couldn't merge, with their paths appended — see Conflicts, below |
 | `--editor` | `editor` | `$EDITOR`, then `vim` | External editor launched by `ctrl-g` (see Editing, below) and for whole-file edits |
@@ -63,13 +63,15 @@ stops orgtd at startup, wherever it was set (flag, config file, or
 `.orgtd.toml`) — so a shared `.orgtd.toml` can't aim orgtd's writes at a
 file outside the org directory.
 
-Every `.org` file directly inside `--dir` is loaded, sorted alphabetically,
-except any matching `outline_ignore_files`.
-The one subdirectory that's scanned too is `reference/` (its `.org` files
-only, not its own subdirectories) — reference material in GTD's sense,
-information with no action attached; see the Reference view, below. Any
-other subdirectory is not scanned. `reference/` is created by hand (there's
-no setting for its name), and, like the rest of `--dir`, is read once at
+Every `.org` file in `--dir` is loaded, in its subfolders too at any
+depth, sorted by path — except any matching `outline_ignore_files`, an
+Emacs lock file (`.#name.org`), and anything inside a folder whose name
+starts with `.` (`.git`, say) or inside `scratch_dir`. A symbolic link to
+a file is loaded like the file; one to a folder isn't followed. Files
+whose names start with `.` (`.calendar.org`) are loaded too, but left out
+of the folder views (see Views, below). Every file takes part in
+`:agenda`, `:tags`, `:snippets` and the rest alike, wherever it's filed:
+a folder is just a way to organize them. Folders are read once at
 startup — to add a file while orgtd is running, use `:edit` (below).
 
 ### Saving and git
@@ -101,10 +103,10 @@ two versions by outline path, then by title (a refiled entry), then by
 added or removed. Only the top of an added, removed or moved subtree is
 listed. A save that changes no entry — only the text before the first
 one, say — is `orgtd: todo.org: update`. Only
-the files orgtd loads take part — the `.org` files in `--dir` and
-`reference/`, minus `outline_ignore_files` — and everything else in the
+the files orgtd loads take part (see above) — and everything else in the
 repository is left as it is. A file git ignores and doesn't track (a
-`calendar.org` cache in `.gitignore`, say) is just written to disk.
+`.calendar.org` cache in `.gitignore`, say, or in a subfolder's own
+`.gitignore`) is just written to disk.
 History stays linear: each save's commit has one parent, the branch as it
 was, like a rebase. The one exception is merging the iOS companion's
 branch, below. Pushing and pulling are up to you (a `:run`
@@ -256,12 +258,12 @@ editor = "emacsclient -t"  # falls back to $EDITOR, then vim, if unset
 url_formatter = ""
 url_formatter_prefixes = ["bit.ly/", "go/"]
 format_links_url_formatter = ""  # falls back to url_formatter if unset
-default_view = "agenda"    # the view orgtd opens in
+default_view = "agenda"    # a view, or a file or folder such as "."
 agenda_window_days = 14
 snippets_window_days = 7
 inbox_file = "inbox.org"
-calendar_file = "calendar.org"
-meeting_tags_file = "meeting-tags.org"
+calendar_file = ".calendar.org"
+meeting_tags_file = ".meeting-tags.org"
 outline_ignore_files = ["archive*.org", "old.org"]
 scratch_dir = "scratch"    # "~" is expanded; relative to org_dir
 hide_closed_after = "5m"  # a duration: "5m", "1h30m", "24h"
@@ -426,7 +428,8 @@ told the file and no entries. It gets these environment variables:
 | Variable | Value |
 |---|---|
 | `ORGTD_DIR` | The org directory (`--dir`) |
-| `ORGTD_VIEW` | The current view: `outline`, `agenda`, `calendar`, `reference`, ... |
+| `ORGTD_VIEW` | The current view: `edit` (a file or folder, opened by `:edit`), `agenda`, `calendar`, `tags`, ... |
+| `ORGTD_PATH` | In the `edit` view, the file or folder it shows, relative to `ORGTD_DIR`: `.`, `projects`, `notes.org` |
 | `ORGTD_COUNT` | How many entries were passed: `1` for the cursor's entry, the selection's size, or `0` |
 | `ORGTD_CONTEXT` | Path of a JSON file with all of it (below) |
 | `ORGTD_FILE` | Absolute path of the entry's file, or of the file whose header row the cursor is on |
@@ -444,7 +447,8 @@ on a header row). The JSON file has everything, for every entry:
 ```json
 {
   "dir": "/Users/you/org",
-  "view": "outline",
+  "view": "edit",
+  "path": ".",
   "entries": [
     {
       "file": "/Users/you/org/projects.org",
@@ -556,17 +560,31 @@ logging is on.
 
 ## Views
 
-orgtd opens in the agenda, or whichever view `default_view` names (see
-Usage, above).
+orgtd opens in the agenda, or whichever view, file or folder
+`default_view` names (see Usage, above).
 
-- **Outline** (`:outline`) — every loaded file except `calendar_file` (see
-  the `:calendar` view, below), its headlines, and any free-text body
-  underneath them, all foldable. A headline with a `CLOSED` stamp (and its
-  whole subtree) whose `CLOSED` timestamp is older than
-  `hide_closed_after` (default 5 minutes) is hidden — `:toggleclosed` shows
-  everything again, and toggles back.
+- **Files and folders** (`:edit <path>`, `:e <path>`) — the outline of one
+  file, or of every file directly in one folder: a header row per file,
+  then its headlines and any free-text body underneath them, all
+  foldable. The path is relative to `--dir`: `:e .` shows the files right
+  in `--dir` itself (not those in its subfolders), `:e projects` (or
+  `:e projects/`) those right in `projects/`, and `:e notes` or
+  `:e projects/house.org` just that one file. A folder view leaves out
+  files whose names start with `.`, and `calendar_file` and
+  `meeting_tags_file` whatever they're called (see `:calendar` and
+  `:meeting-tags`, below); `:e .hidden` still opens a dotfile by name.
+  The status line names what's shown: `--dir` itself for `.`, else the
+  path, a folder's with a trailing `/`. Each window (see Windows, below)
+  shows its own, and `ctrl-o` remembers which. Anything that needs to
+  show an entry the current view doesn't list — `Enter` on an agenda
+  item, jumping to a mark or the review target, a capture — switches to
+  the folder that entry's file is in. See `:edit`, under Command mode,
+  for opening a file that doesn't exist yet. A headline with a `CLOSED`
+  stamp (and its whole subtree) whose `CLOSED` timestamp is older than
+  `hide_closed_after` (default 5 minutes) is hidden — `:toggleclosed`
+  shows everything again, and toggles back.
 - **Calendar** (`:calendar`) — every event in `calendar_file` (default
-  `calendar.org`; see Calendar sync, below), grouped under one flush-left
+  `.calendar.org`; see Calendar sync, below), grouped under one flush-left
   header per calendar day, both the days and the events within each day
   in chronological order. The cursor starts on whichever meeting is
   currently in progress, or the most recently started past meeting if
@@ -580,7 +598,7 @@ Usage, above).
   is running, or `last attempt failed (see :log)` if the most recent
   one, manual or automatic, failed — `:log` has the error.
   This is the only place `calendar_file`'s
-  contents are shown, since it's excluded from the outline view (above)
+  contents are shown, since it's excluded from the folder views (above)
   entirely. Each event shows its time before its title (`14:00-14:30
   Standup`, or `All day` for an all-day event) in place of a TODO
   keyword, and starts folded — its Location/description/link body is
@@ -609,29 +627,8 @@ Usage, above).
   sits in the outline, so entries `o`/`O` capture straight to a meeting
   (see Keybindings, below) keep showing up in the order they were
   actually captured even after being filed away somewhere else entirely.
-- **Reference** (`:reference`) — the outline's counterpart for reference
-  material: every `.org` file in `reference/` (see above), shown exactly
-  like the outline — a header row per file, then its foldable headlines
-  and body text, with `i`, `o`, `dd`, `p`, `>>`, marks, search, `gt` and
-  every other editing command working the same — but with task state
-  ignored. A headline's TODO keyword is shown as ordinary title text
-  (unstyled, never struck through) and its `SCHEDULED`/`DEADLINE`/`CLOSED`
-  dates aren't shown; stale `DONE` entries are never hidden (see
-  `:toggleclosed`); and `r`/`R`/`gd` refuse with a message rather than set
-  state that nothing would use. Reference entries never appear in the
-  plain outline, and the agenda's Overdue/Due Today/Upcoming/Next Actions
-  sections skip them, so nothing in `reference/` is ever mistaken for a
-  task. Tags are how reference material surfaces elsewhere: an entry
-  tagged `@alice` or `kubernetes` shows up in `:tags` under that tag like
-  any other entry, and — since a shared tag links an entry to a calendar
-  event (see Tag-based meeting links, below) — nested under every
-  matching meeting in `:calendar` (and in the agenda's Meetings section),
-  so the runbook or notes you need are right there when the meeting is.
-  (A reference entry marked `DONE`/`CANCELLED` is still excluded from
-  meeting links, as with any entry.) A file in `reference/` is never one
-  of the special files above: `reference/inbox.org` isn't the inbox.
 - **Meeting tags** (`:meeting-tags`) — every entry in `meeting_tags_file`
-  (default `meeting-tags.org`; see Tag-based meeting links, below), an
+  (default `.meeting-tags.org`; see Tag-based meeting links, below), an
   ordinary foldable/editable outline (same `i`, `dd`, `r`, marks, etc. as
   any other file) rather than something tool-managed like `calendar_file`
   — nothing ever regenerates it, so it's exactly as durable as any other
@@ -659,11 +656,11 @@ Usage, above).
   one — its ID(s) no longer match
   anything currently synced (a deleted/recreated series, or a one-off
   event that's aged out of the sync window).
-- **Tags** (`:tags`) — every entry, across every file (including those in
-  `reference/`, which is how reference material is found by topic;
+- **Tags** (`:tags`) — every entry, across every file in every folder
+  (which is how material filed away in a subfolder is found by topic;
   `calendar_file` and
-  `meeting_tags_file` excluded, same as the outline view above — a synced
-  calendar event's own attendee/`recurring` tags, and a meeting-tags.org
+  `meeting_tags_file` excluded, same as the folder views above — a synced
+  calendar event's own attendee/`recurring` tags, and a `.meeting-tags.org`
   record's own tag, aren't outline entries to catalog here), grouped
   under one flush-left header row per tag, tags listed alphabetically —
   the generated session tags, `▲` and `✻`, last (with the default
@@ -721,16 +718,16 @@ Usage, above).
   even one nested under another completed entry, with the closing note
   from that completion, if it has one (see File format, below), right
   under it. `hide_closed_after`
-  doesn't apply here, and neither `reference/` nor `calendar_file` nor
+  doesn't apply here, and neither `calendar_file` nor
   `meeting_tags_file` is included. Rows are flat, with a `[file › parent]`
   place tag, and every per-entry command works as in `:tags`. `Enter`
-  jumps to the entry's real place in the outline; if the outline is hiding
+  jumps to the entry's real place in its folder; if the outline is hiding
   it as stale, that also switches the hiding off, as `:toggleclosed`
   does.
 - **Config** (`:config`) — a read-only listing of every configurable
   setting's current, effective value (after flags/config
   file/built-in-default resolution), including whether hide-closed
-  filtering is currently on or off. `:outline` returns to the outline.
+  filtering is currently on or off. `:e .` returns to the outline.
 - **Log** (`:log`) — a read-only, chronological list of every external
   command orgtd has run since it started (`$EDITOR`, `:run` commands,
   and any configured URL formatter, live or batch): a line when it starts (with its pid and
@@ -746,13 +743,13 @@ Usage, above).
   nothing (a long URL, an error message) is cut off at the right edge.
   Doesn't live-update — re-run `:log` to see anything logged
   since it was last opened.
-  `:outline` returns to the outline.
+  `:e .` returns to the outline.
 - **Help** (`:help`) — this README, rendered as terminal-styled markdown
   (via [glamour](https://github.com/charmbracelet/glamour) — headings,
   tables, code blocks and all), embedded into the binary at build time
   (see `go:embed`) so it's available even if README.md isn't sitting
   next to wherever the binary was installed. Re-wraps automatically if
-  the terminal is resized while it's open. `:outline` returns to the
+  the terminal is resized while it's open. `:e .` returns to the
   outline.
 
 The bottom of the screen has up to three parts. The status line (current
@@ -832,24 +829,24 @@ property, one `<meeting name>` per attached meeting. Since that
 property is a snapshot taken at attach time rather than a live lookup,
 the name and link keep working indefinitely — you can jump straight to
 the meeting no matter how long ago it was attached, even long after
-`:sync-calendar` has resynced `calendar.org` and the meeting no longer
+`:sync-calendar` has resynced `.calendar.org` and the meeting no longer
 has anything cached (though its start time, unlike the name/link, is
 always a live lookup, so it stops showing once the meeting ages out —
 see below). A `GCAL_RECURRING_EVENT_IDS`/`GCAL_EVENT_IDS` with no
 matching `GCAL_RECURRING_EVENT_LINKS`/`GCAL_EVENT_LINKS` entry (e.g. one
 hand-attached to a task directly, per DESIGN.md's project↔meeting
 association, rather than via `gM`) falls back to resolving those IDs
-against whatever `calendar.org` currently has cached, which — unlike
+against whatever `.calendar.org` currently has cached, which — unlike
 the `..._LINKS` properties — can come up empty if the meeting has aged
 out; an ID that resolves neither way is simply left off. Finally, one
 more meeting per meeting the entry is linked to purely by a shared tag
 (see Tag-based meeting links, below), resolved live against whatever
-`calendar.org` currently has cached (there's no attach-time snapshot for
+`.calendar.org` currently has cached (there's no attach-time snapshot for
 a tag match, since there was never an explicit attach) — skipped if it
 names a meeting already covered by one of the property-based entries
 above, so a meeting that's both `gM`-attached and tag-matched isn't
 listed twice. In every case, the meeting's start time shown alongside
-its name/link is always a live lookup against whatever `calendar.org`
+its name/link is always a live lookup against whatever `.calendar.org`
 currently has cached — it simply doesn't show once the meeting ages out
 of the sync window, the one part of a meeting entry that can't fall
 back to a snapshot.
@@ -877,10 +874,10 @@ just for sharing its own tags with itself — only entries elsewhere in
 the org directory can be linked this way.
 
 Tagging a *calendar event itself* (`gt` on its row in `:calendar`) works
-the same way from the outside, but since `calendar.org` is wholesale
+the same way from the outside, but since `.calendar.org` is wholesale
 regenerated by every `:sync-calendar` run, the tag can't live there —
 instead it's recorded durably in `meeting_tags_file` (default
-`meeting-tags.org`; see Views, above, and `:meeting-tags`), keyed by the
+`.meeting-tags.org`; see Views, above, and `:meeting-tags`), keyed by the
 event's `GCAL_RECURRING_EVENT_ID` (a recurring series, tagged as a
 whole) or `GCAL_EVENT_ID` (a one-off event). Every place a tag-based
 link shows up — the agenda's Meetings section, `:calendar`'s nested
@@ -934,8 +931,8 @@ stop), and so on.
 | `Page Down` / `Page Up` | Full-page down / up. A page is what fits on screen, body and wrapped lines included, and the view scrolls with the cursor, so a page turn never skips anything unseen. The cursor settles on the start of an entry, so a page can come up a little short; an entry taller than a page is stepped past whole |
 | `ctrl-e` / `ctrl-y` | Scroll the view down/up by one line, like vim — the cursor stays put unless the scroll would push it off-screen, in which case it's dragged along just enough to stay visible |
 | `Tab`, `za`/`zo`/`zc`, `zA`/`zO`/`zC` | Vim-style folds. `zo` opens, `zc` closes, `za`/`Tab` toggles the current entry's fold, one level only; `zc` on an entry that is already closed (or has nothing to fold) closes its parent instead and moves the cursor there. A count repeats them: `2zc` closes the entry then its parent; `2zo` opens the entry and its children's folds. `zA`/`zO`/`zC` act on the whole subtree recursively (`zA` opens it if the entry is folded, closes it otherwise). On a file's own row, `zA`/`zO`/`zC` act on every entry in the file at once (`zA` opens them all if every one is folded, closes them all otherwise); the one-level `za`/`zo`/`zc` do nothing there, since the file itself can't be folded. A folded entry shows how many descendants it hides, as a muted `(N)` after its title (entries hidden by `hide_closed_after` aren't counted). An entry too wide for one line can be folded even with no body or children — see Long entries, below |
-| `Enter` | In agenda, `:tags` or `:snippets` view, jump to that item's real place in the outline. In calendar view, on an item attached to a meeting via `gM` (see below), same thing — a no-op on the meeting's own row, since `calendar_file` isn't part of the outline at all |
-| `ctrl-o` / `gi` | Jump back / forward through the jump list — vim's own `ctrl-o`/`ctrl-i`, tracking where you were before a "large" move: `gg`/`G`, `{`/`}`, a confirmed search (`/`/`?`, not `n`/`N` repeats), jumping to a mark (`'<letter>`) or to the review target (`gc`, which switches to the outline if the current view doesn't show it), and switching views entirely (`:agenda`, `Enter` from it, `:calendar`, `:outline`, ...) — never for `j`/`k` or fold/edit commands, or the list would be useless clutter. Bound to `gi` rather than `ctrl-i`: in a plain terminal `ctrl-i` and `Tab` are the same byte, so there's no way to bind it separately from the fold-toggle key above. A no-op at either end of the list |
+| `Enter` | In agenda, `:tags` or `:snippets` view, jump to that item's real place, in its folder (see Files and folders, under Views). In calendar view, on an item attached to a meeting via `gM` (see below), same thing — a no-op on the meeting's own row, since `calendar_file` isn't part of the outline at all |
+| `ctrl-o` / `gi` | Jump back / forward through the jump list — vim's own `ctrl-o`/`ctrl-i`, tracking where you were before a "large" move: `gg`/`G`, `{`/`}`, a confirmed search (`/`/`?`, not `n`/`N` repeats), jumping to a mark (`'<letter>`) or to the review target (`gc`, which switches to the item's folder if the current view doesn't show it), and switching views entirely (`:agenda`, `Enter` from it, `:calendar`, `:e`, ...) — never for `j`/`k` or fold/edit commands, or the list would be useless clutter. Bound to `gi` rather than `ctrl-i`: in a plain terminal `ctrl-i` and `Tab` are the same byte, so there's no way to bind it separately from the fold-toggle key above. A no-op at either end of the list |
 
 ### Long entries
 
@@ -962,12 +959,12 @@ parent before the file name.
 
 | Key | Action |
 |---|---|
-| `i` | Edit the current entry's own text (title, planning line, properties, and body — not its children, which are left untouched) right where it is, in insert mode (see Insert mode, below), caret at the start of the title — after any TODO keyword and priority (`TODO [#A] `), or at the very start in `:reference`, which shows a keyword as plain title text. The text has no leading bullet (`*`) to edit around, and the whole entry — not just the title — is dedented by one level to match, so properties/planning/body lines that would otherwise still be indented under the now-absent bullet start flush left too; it's just the entry's text, plain, re-indented automatically when you're done. On a file's own header row, edits the whole file in `$EDITOR` instead (after a confirmation, since this discards undo history and marks for that file) |
+| `i` | Edit the current entry's own text (title, planning line, properties, and body — not its children, which are left untouched) right where it is, in insert mode (see Insert mode, below), caret at the start of the title — after any TODO keyword and priority (`TODO [#A] `). The text has no leading bullet (`*`) to edit around, and the whole entry — not just the title — is dedented by one level to match, so properties/planning/body lines that would otherwise still be indented under the now-absent bullet start flush left too; it's just the entry's text, plain, re-indented automatically when you're done. On a file's own header row, edits the whole file in `$EDITOR` instead (after a confirmation, since this discards undo history and marks for that file) |
 | `I` | Same as `i`, but the caret lands on the entry's TODO keyword — or the empty slot where one goes — to change, add or remove it with a single key (see The keyword, under Insert mode, below); vim's own "insert at the start of the line". In `:reference`, which has no keyword slot, the very start of the line |
 | `a` | Same as `i`, but the caret lands one character further right — vim's own "append after the cursor", with `i`'s position standing in for the cursor (so after the title's first character) |
 | `A` | Same as `i`, but the caret lands at the end of the title instead (vim's own "append" position) — before any tags |
 | `ctrl-g` | Edit the current entry in `$EDITOR` instead, and apply the result when it exits — the same text as `i`, starting on line 1 (a vim-family `$EDITOR` — vi/vim/nvim/gvim/mvim — starts there in its normal mode, as you were in orgtd's). Below it, git-commit-style, is a comment block sketching the entry's place in the outline (its file, parent, siblings, and its own children, each with their real bullets) with a `[THIS ENTRY HERE]` marker standing in for the entry itself — for orientation only; editing it has no effect. On a file's own header row, same as `i`. A vim-family `$EDITOR` also starts with orgtd's unnamed register in its own, so a bare `p` pastes what you last yanked or deleted (see Pasting into `$EDITOR`, below). In insert mode, `ctrl-g` hands what you've typed so far to `$EDITOR` instead (see Insert mode, below) |
-| `o` / `O` | Insert a new entry after / before the current one (or at the end/start of a file, from a file header row), and start typing it in insert mode — the same bullet-free text as `i`, blank, caret on line 1, prefilled with a `CREATED` property set to now (edit or delete it like anything else before leaving insert mode). Leaving insert mode with no title typed drops the new entry again. In `:calendar` view, on a row associated with a meeting — the event's own row/body, or an item already linked to it (see below) — `o`/`O` behave identically instead: both append the new entry to the end of the inbox (same target as `gC`) and attach it to that meeting outright, the same properties `gM` would set but chosen automatically, with no picker step, since the meeting is already unambiguous from the cursor's row — the capture and the attach are one undo step together, unlike tagging a meeting via `gt`/`gM` elsewhere, which is always its own separate step. There's no "before"/"after" left to distinguish once the target is always the end of one shared file rather than a position relative to the cursor; the entry's place among any others linked to the same meeting (see `:calendar`, below) is decided by `CREATED` instead, so repeated `o`/`O` presses still show up in the order they were actually captured regardless of which file each one is later filed into. Since `:calendar` can't show the new entry until it's attached, it's typed in outline view, at the end of the inbox, as with `gC`; but unlike `gC`/`gX` (below), once you leave insert mode it goes back to `:calendar` view, right on the newly captured entry now nested under its meeting (or, if cancelled, back where it was) |
+| `o` / `O` | Insert a new entry after / before the current one (or at the end/start of a file, from a file header row), and start typing it in insert mode — the same bullet-free text as `i`, blank, caret on line 1, prefilled with a `CREATED` property set to now (edit or delete it like anything else before leaving insert mode). Leaving insert mode with no title typed drops the new entry again. In `:calendar` view, on a row associated with a meeting — the event's own row/body, or an item already linked to it (see below) — `o`/`O` behave identically instead: both append the new entry to the end of the inbox (same target as `gC`) and attach it to that meeting outright, the same properties `gM` would set but chosen automatically, with no picker step, since the meeting is already unambiguous from the cursor's row — the capture and the attach are one undo step together, unlike tagging a meeting via `gt`/`gM` elsewhere, which is always its own separate step. There's no "before"/"after" left to distinguish once the target is always the end of one shared file rather than a position relative to the cursor; the entry's place among any others linked to the same meeting (see `:calendar`, below) is decided by `CREATED` instead, so repeated `o`/`O` presses still show up in the order they were actually captured regardless of which file each one is later filed into. Since `:calendar` can't show the new entry until it's attached, it's typed in the inbox's folder, at the end of the inbox, as with `gC`; but unlike `gC`/`gX` (below), once you leave insert mode it goes back to `:calendar` view, right on the newly captured entry now nested under its meeting (or, if cancelled, back where it was) |
 | `dd` | Delete the current entry and its subtree (undoable; also fills the paste register, or the named one given by a `"<register>` prefix — see Registers, below). The cursor stays at the same screen row, landing on whatever now occupies it (or the new last row, if it was the last one) — matching vim's own `dd` |
 | `<N>dd` | Delete the current entry and the next N-1 entries and their subtrees, as one undo step (e.g. `3dd` deletes 3 entries). A count of 1 (or none) is exactly plain `dd`. A higher count fills the register with all of the deleted entries (top-to-bottom order preserved), pasted back together as a group by a single `p`/`P` |
 | `yy` / `Y` | Yank the current entry and its subtree into the paste register, without deleting it |
@@ -977,7 +974,7 @@ parent before the file name.
 | `r` / `R` | Set the TODO state: the entry goes into insert mode with the caret on its keyword (see The keyword, under Insert mode, below), the `Status:` list of states below it with the current one highlighted. Type a state's bracketed shortcut (configurable, see `[[keywords]]`) to set it — straight away, back in normal mode — or `-`/`Delete` for none; `Esc` leaves it as it was. Choosing a done state for an entry that isn't already done first asks for a one-line closing note, typed right in the entry: it's shown as it'll be — the new state, its `CLOSED` stamp (or a repeating item's advanced dates), and the note's heading — with the caret on an empty line under the heading. `Enter` or `Esc` closes it with that note, or with none if left empty; `u` undoes the state change and note together. Moving off the keyword into the entry's text (`→`, …) makes it an ordinary edit instead. See File format, below |
 | `<N>r` / `<N>R` | Open a picker of the same states — type to filter, or use a shortcut; `↑`/`↓`/`j`/`k` and `Enter` choose too, `Esc` cancels — and apply the chosen state to the current entry and the next N-1 (each independently, nesting included), as one undo step (e.g. `2R` sets the current and next entry). A closing note is asked for once, and goes on every entry this closes: while it's typed, it shows under each of them, a caret in every copy; `Enter` or `Esc` applies it, as for one entry |
 | `gd` | Set the current entry's deadline, in insert mode (see Timestamps, under Insert mode, below): the caret lands on its `DEADLINE` date, ready for `Enter` to change it. With no deadline yet, `DEADLINE: ` is added to the planning line (just below the title, after any `SCHEDULED`, before any `CLOSED`; the line is created if need be) with an empty date field already open after it — an exact date, `3d`/`2w`/`1m`/`1y` shorthand, or a fuzzy phrase like "next tuesday", previewed as you type. Leaving it empty takes the label back out. As soon as the date's done with — set, or left as it was — insert mode ends too, with the change applied, back in normal mode |
-| `gC` | Capture: append a new entry to the end of the inbox file and start typing it in insert mode, as `o` does, regardless of the current cursor position or view (same as `:capture`). From a view that doesn't list it (the agenda, say), it first switches to outline view, on the new entry at the end of the inbox, so it's typed in place there like any other; once you leave insert mode the cursor stays on it, ready for further edits right away (`ctrl-o` jumps back to where you were). Cancelling — leaving insert mode with no title typed — returns to the view you started from. Deliberately doesn't guess at a calendar meeting to attach, even one in progress at the moment of capture — see `gM` below, the interactive way to do that |
+| `gC` | Capture: append a new entry to the end of the inbox file and start typing it in insert mode, as `o` does, regardless of the current cursor position or view (same as `:capture`). From a view that doesn't list it (the agenda, say), it first switches to the inbox's folder, on the new entry at the end of the inbox, so it's typed in place there like any other; once you leave insert mode the cursor stays on it, ready for further edits right away (`ctrl-o` jumps back to where you were). Cancelling — leaving insert mode with no title typed — returns to the view you started from. Deliberately doesn't guess at a calendar meeting to attach, even one in progress at the moment of capture — see `gM` below, the interactive way to do that |
 | `gM` | Edit the entry's meetings, in insert mode (see Meetings, under Insert mode, below): the caret lands on the empty slot at the end of the entry's meetings line — added for the occasion if it has none — with a `Meetings:` list below (type to filter by title or attendee tag — e.g. "alice" matches a meeting tagged `@alice`, same tags `:sync-calendar` stamps on for Tag-based meeting links, below — ↑/↓ to browse, Enter to pick) of every distinct meeting `:sync-calendar` currently has synced at least one instance of — a recurring series (deduped by series) or a one-off event alike — and toggle it on or off the current entry's `GCAL_RECURRING_EVENT_IDS`/`GCAL_RECURRING_EVENT_LINKS` (recurring) or `GCAL_EVENT_IDS`/`GCAL_EVENT_LINKS` (one-off) properties (the `..._LINKS` one is a title/link snapshot, used by the info buffer's "Meeting" section — see above — to keep showing the meeting's name and link even after it drops off the calendar entirely; see the agenda's Meetings section, also above, for what the IDs are for). Picking a meeting already attached detaches it instead of adding a duplicate. As with `gt`'s tags, picking one leaves you on the slot to pick more, the one just picked still highlighted and marked `(attached)` or not; `Esc` applies them all, as one undo step. A no-op (with a status message) if `:sync-calendar` hasn't synced anything at all — there's nothing to offer. A linked entry (attached via `gM`, or tag-matched — see Tag-based meeting links, above) shows a `▣` in its own gutter column (alongside any mark, lock, or dirty marker), so whether it's linked to a meeting is visible at a glance, in every view, without opening it |
 | `gX` | `gC` immediately followed by `gM`: capture as usual, and once you leave insert mode, you're straight back in it on the just-captured entry's meetings line, as `gM` leaves you — for capturing something during a meeting and attaching that meeting in one motion. Cancelling the capture (no title typed) never gets that far; if nothing's synced yet, the capture still commits, just without the meeting step (same no-op message as a bare `gM`) |
 | `gt` | Edit the current entry's tags, in insert mode (see Tags, under Insert mode, below), with the caret on a new, empty tag after the existing ones — type it, `Tab` to complete it against every tag used anywhere in the workspace, `Enter` for another, `Esc` when done. A tag matching one on a synced calendar event automatically links the two — see Tag-based meeting links, above. On a synced calendar event's own row (in `:calendar`, or nested in `:meeting-tags`), `gt` instead prompts for one tag and toggles it in `meeting_tags_file`, so it survives `:sync-calendar` (see Tag-based meeting links, above) — typing one already recorded removes it, `Tab` completes, and Enter with nothing typed, or `Esc`, cancels; `"recurring"` is refused there as a reserved name |
@@ -1010,7 +1007,7 @@ goes into the entry, normal-mode commands included, until you leave.
 to the previous one, in the order they appear in its text, wrapping
 round at either end:
 
-1. the keyword (see The keyword, below), except in `:reference`
+1. the keyword (see The keyword, below)
 2. the start of the title, past any priority cookie
 3. the new tag at the end of the tags (see Tags, below)
 4. each date on the planning line, in turn (see Timestamps, below),
@@ -1052,8 +1049,7 @@ Elsewhere, the cursor motions step over the keyword as one character,
 and `Backspace` (or `ctrl-w`) at the start of the title, or `ctrl-u`
 anywhere on the first line, removes it whole, the same as `-`. A new
 entry starts without a keyword, the caret on its title; press `←` to
-give it one. `:reference`, which shows a keyword as plain title text,
-has no slot: it's ordinary characters there. Typing a keyword's name
+give it one. Typing a keyword's name
 out at the start of the title makes it the keyword too — but only as
 text, without the `CLOSED` stamp and the rest of what choosing it does.
 
@@ -1294,9 +1290,11 @@ text) and stay highlighted after you move on, until the next search or
 
 `<Tab>` completes a partial command, listing every match (in the info
 buffer's "Matches" section — see above) if it's ambiguous. `:edit`'s
-file argument completes too, the same way: the `.org` files in `--dir`,
-`reference/`, and the files in it — whether loaded already or only on
-disk, so a file created from a shell is found too. `↑`/`↓`
+argument completes too, the same way, a folder at a time as in a shell:
+the `.org` files and folders (with a trailing `/`) in `--dir`, or in the
+folder typed so far — whether loaded already or only on disk, so a file
+created from a shell is found too. Dotfiles are offered once what's
+typed of the name starts with `.`. `↑`/`↓`
 recall previous commands, most recent first —
 matching vim's own cmdline history: every command actually run is
 recorded (whether or not it turned out valid, and without deduplicating
@@ -1318,25 +1316,25 @@ History doesn't persist between sessions.
 | `:qa` / `:qall` | Quit, whatever windows are open (refuses if there are unsaved changes) |
 | `:qa!` / `:qall!` | Quit, discarding unsaved changes, whatever windows are open |
 | `:wqa` / `:wqall` / `:wqa!` / `:wqall!` | Write, then quit whatever windows are open — like `:wq`/`:wq!` with a single window |
-| `:split [file]` / `:sp [file]` | Split the current window in two, stacked, and — given a file, named as for `:edit` — open it in the new window. See Windows, above |
-| `:vsplit [file]` / `:vs [file]` | Same as `:split`, but side by side |
+| `:split [path]` / `:sp [path]` | Split the current window in two, stacked, and — given a file or folder, named as for `:edit` — open it in the new window. See Windows, above |
+| `:vsplit [path]` / `:vs [path]` | Same as `:split`, but side by side |
 | `:close` / `:clo` | Close the current window (refused for the last one) |
 | `:only` / `:on` | Close every window but the current one |
 | `:undo` / `:redo` | Same as `u` / `ctrl-r` |
-| `:agenda` / `:snippets` / `:outline` / `:reference` / `:config` / `:log` / `:help` / `:calendar` / `:meeting-tags` / `:tags` | Switch views |
-| `:edit <file>` / `:e <file>` | Open a file, like vim's `:e`: the cursor goes to its header row — in `:reference` for a file in `reference/`, in the outline for any other. `<file>` is relative to `--dir` (`:e notes`, `:e reference/wifi`); `.org` is added if missing, and only `--dir` itself and `reference/` are accepted, since nothing else is ever scanned. A file that already exists is just jumped to — including one created outside orgtd since startup, which is loaded first. Otherwise a new, empty file is opened — in memory only, like vim: add entries with `o`/`O` on its header row, and nothing (not even `reference/`) is written to disk until `:w` saves them. A new file left unedited is never written, nor kept: once no window's cursor is on it, it's dropped again, so a mistyped name leaves nothing behind (`ctrl-o`/`gi` skip past where it was). Opening a new file is also an undo step: `u` takes it away again — after undoing any entries added to it — and puts you back where you typed `:e`, and `ctrl-r` brings it back. Once `:w` has saved it, the file exists, and `u` no longer removes it. If another instance saves the same file first, `:w` merges the two, which usually conflicts (`:w!` keeps yours, `:e!` takes theirs); `:e!` on a still-unsaved new file empties it again, so it too is dropped once you move off it. For the calendar and meeting-tags files, which have no header row in the views that show them, it opens `:calendar`/`:meeting-tags` instead |
+| `:agenda` / `:snippets` / `:config` / `:log` / `:help` / `:calendar` / `:meeting-tags` / `:tags` | Switch views (`:e`, below, opens a file or folder) |
+| `:edit <path>` / `:e <path>` | Open a file or folder, like vim's `:e` (see Files and folders, under Views, above). `<path>` is relative to `--dir`: `:e .` for `--dir` itself, `:e projects` or `:e projects/` for a folder, `:e notes` or `:e projects/house` for a file — `.org` is added if missing, unless the path is a folder (one on disk, or holding a file opened this session), and a trailing `/` always means a folder. A folder shows the files directly in it; a file shows just that file, the cursor on its header row — including one created outside orgtd since startup, which is loaded first. Refused: a path outside `--dir`, one in a folder orgtd doesn't scan (one starting with `.`, or `scratch_dir`), and a file `outline_ignore_files` matches. A file that doesn't exist yet is opened new and empty — in memory only, like vim: add entries with `o`/`O` on its header row, and nothing (not even its folder) is written to disk until `:w` saves them. A new file left unedited is never written, nor kept: once no window's cursor is on it, it's dropped again, so a mistyped name leaves nothing behind (`ctrl-o`/`gi` skip past where it was). Opening a new file is also an undo step: `u` takes it away again — after undoing any entries added to it — and puts you back where you typed `:e`, and `ctrl-r` brings it back. Once `:w` has saved it, the file exists, and `u` no longer removes it. If another instance saves the same file first, `:w` merges the two, which usually conflicts (`:w!` keeps yours, `:e!` takes theirs); `:e!` on a still-unsaved new file empties it again, so it too is dropped once you move off it. For the calendar and meeting-tags files, which have no header row in the views that show them, it opens `:calendar`/`:meeting-tags` instead |
 | `:edit! [file]` / `:e! [file]` | Reload a file from the main branch (after committing any edit made to it outside orgtd), discarding its unsaved changes, undo history and marks — e.g. to take the other side of a conflict. `<file>` is named as for `:edit` and must already be loaded; with none, reloads the file under the cursor |
 | `:capture` | Same as `gC`: append a new entry to the end of the inbox file and start typing it in insert mode |
 | `:review` | Toggle the read-only `%` register — see Reviewing the inbox, below. The current view doesn't change. Also turned off by `:clear-registers` |
 | `:next` / `:prev` | Only while `:review` is on: manually step to the next/previous pending (not `DONE`/`CANCELLED`) inbox item |
-| `:format-links` | Find every entry with a bare URL not already an org-mode link, and reformat them all via `format_links_url_formatter` (or `url_formatter`, if that's unset — see above) in the background. Skips `calendar_file` (`calendar.org` by default) — it's rewritten wholesale by `:sync-calendar`, so formatting a bare URL there would just be redone, or lost, on the next sync. Affected entries lock — shown with a `◆` in the gutter and rendered faint/dimmed — uneditable, undeletable, and excluded from bulk operations — until their batch finishes; the rest of the app stays fully usable in the meantime |
+| `:format-links` | Find every entry with a bare URL not already an org-mode link, and reformat them all via `format_links_url_formatter` (or `url_formatter`, if that's unset — see above) in the background. Skips `calendar_file` (`.calendar.org` by default) — it's rewritten wholesale by `:sync-calendar`, so formatting a bare URL there would just be redone, or lost, on the next sync. Affected entries lock — shown with a `◆` in the gutter and rendered faint/dimmed — uneditable, undeletable, and excluded from bulk operations — until their batch finishes; the rest of the app stays fully usable in the meantime |
 | `:sync-calendar` / `:sync-calendar!` | Sync Google Calendar into `calendar_file` in the background — see Calendar sync, below. The bang variant discards any cached Google sign-in first, forcing the consent flow to run again |
 | `:run <name> [args...]` | Save every file with unsaved changes (asking first), run the `[[commands]]` entry called `<name>` (with `args` appended) in `--dir` with the terminal handed over, and reload every file it changed — see Running your own commands, above. `<Tab>` completes `<name>`; `:run` alone lists the configured commands |
 | `:delmarks <letters>` / `:delmarks!` | See Marks, above |
 | `:registers` / `:reg` | Toggle showing the registers' contents in the info buffer (off by default; see Registers, above). `%` is shown while `:review` is on either way |
 | `:clear-registers` | Clear the paste register (see above) — `p`/`P` have nothing to paste until the next `dd`/`<N>dd`/visual-mode `d`/`y`/`yy` |
 | `:noh` / `:nohlsearch` | See Search, above |
-| `:toggleclosed` | Toggle hiding stale items (any entry whose `CLOSED` stamp is older than `hide_closed_after`) in the outline view on/off — see Views, above |
+| `:toggleclosed` | Toggle hiding stale items (any entry whose `CLOSED` stamp is older than `hide_closed_after`) in the file and folder views on/off — see Views, above |
 
 Plain `q` does **not** quit — only `:q`/`:quit` do. `ctrl-c` quits
 immediately if there's nothing unsaved; with unsaved changes it refuses
@@ -1394,8 +1392,8 @@ dropped: text after a planning timestamp, the second half of a
 ## Calendar sync (`:sync-calendar`)
 
 `:sync-calendar` syncs Google Calendar events into an org file —
-`calendar_file` (see above; `calendar.org` by default), so it's
-automatically excluded from the outline view and shown instead, grouped
+`calendar_file` (see above; `.calendar.org` by default), so it's
+automatically excluded from the folder views and shown instead, grouped
 by day, in the `:calendar` view. It never writes anywhere except that
 one file, saved like any `:w` (a commit, unless git ignores the file),
 except that the synced version always replaces the old one whole. Run it by hand whenever you want fresh calendar data; orgtd
@@ -1446,7 +1444,7 @@ property so the info buffer can keep showing this event's title and URL
 long after this cached headline is gone (its start time, unlike the
 title/URL, isn't snapshotted this way, so it stops showing once this
 cached headline does); the timestamp and link in the body are the human-readable ones,
-for browsing calendar.org itself.
+for browsing `.calendar.org` itself.
 
 A recurring meeting is expanded into one headline per occurrence within
 the sync window (each with its own `GCAL_EVENT_ID`, unique per instance),

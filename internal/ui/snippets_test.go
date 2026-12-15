@@ -144,7 +144,7 @@ func TestSnippetsEnterRevealsEntryHiddenFromOutline(t *testing.T) {
 
 	m.spec().enter(&m)
 
-	if m.view != outlineView {
+	if m.view != pathView {
 		t.Fatalf("view = %v, want the outline", m.view)
 	}
 	if h := m.currentHeadline(); h == nil || h.Title != "Subtask" {

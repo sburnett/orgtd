@@ -241,22 +241,6 @@ func (m Model) renderKeywordAndTitle(h *org.Headline, bg lipgloss.TerminalColor)
 	return parts
 }
 
-// renderPlainTitle is renderKeywordAndTitle for a reference entry:
-// task state doesn't apply to reference material, so a leading keyword
-// (or priority) is shown as ordinary title text — unstyled, and a
-// DONE/CANCELLED one not struck through — rather than as a state.
-func (m Model) renderPlainTitle(h *org.Headline, bg lipgloss.TerminalColor) []string {
-	title := h.Title
-	if h.Priority != "" {
-		title = fmt.Sprintf("[#%s] %s", h.Priority, title)
-	}
-	if h.Keyword != "" {
-		title = h.Keyword + " " + title
-	}
-	base := m.fadeIfImmutable(lipgloss.NewStyle(), h).Background(bg)
-	return []string{m.renderTitleForDisplay(title, base, m.activeSearchQuery())}
-}
-
 // renderAgendaItemRow renders one agenda item row: keyword/priority/
 // title (as in outline, but with no indent or fold arrow — agenda is
 // flat), tags, then which file (and, for a sub-headline, its immediate

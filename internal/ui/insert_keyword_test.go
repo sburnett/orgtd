@@ -245,19 +245,6 @@ func TestDoneOnARepeatingKeywordAdvancesItsDate(t *testing.T) {
 	}
 }
 
-func TestReferenceViewHasNoKeywordSlot(t *testing.T) {
-	m := vetEntry(t)
-	m.view = referenceView
-	m = sendKey(m, "I")
-	if m.ins.onKeyword || m.ins.buf.col != 0 {
-		t.Errorf("I in :reference: onKeyword %v col %d, want plain column 0", m.ins.onKeyword, m.ins.buf.col)
-	}
-	m = sendCtrl(m, tea.KeyRight)
-	if m.ins.buf.col != 1 {
-		t.Errorf("→ in :reference: col %d, want 1 (the keyword is ordinary text)", m.ins.buf.col)
-	}
-}
-
 func TestTheKeywordIsDrawnAsOneCaretBlock(t *testing.T) {
 	m := sendKey(vetEntry(t), "I")
 	plain := lipgloss.NewStyle()

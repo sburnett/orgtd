@@ -117,7 +117,7 @@ func TestConfigViewShowsDisabledURLFormatterAndDefaults(t *testing.T) {
 		"Format-links URL formatter: (disabled)",
 		"Agenda window: 14 days",
 		"Inbox file: inbox.org",
-		"Calendar file: calendar.org",
+		"Calendar file: .calendar.org",
 		"currently off",
 		"Debug logging: off",
 		"Calendar sync: (not configured — see README's Calendar sync section)",

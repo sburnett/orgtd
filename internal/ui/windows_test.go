@@ -86,7 +86,7 @@ func TestWindowsKeepIndependentCursorsAndViews(t *testing.T) {
 	if m.currentHeadline() != top {
 		t.Errorf("top window's cursor moved: on %v, want %v", m.currentHeadline(), top)
 	}
-	if m.view != outlineView {
+	if m.view != pathView {
 		t.Errorf("top window's view = %v, want the outline", m.view)
 	}
 	if !strings.Contains(stripANSI(m.View()), "agenda  —  item") {

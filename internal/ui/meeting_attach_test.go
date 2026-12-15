@@ -28,7 +28,7 @@ func TestGXOpensMeetingPickerAfterCaptureCommits(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 		},
@@ -83,7 +83,7 @@ func TestGXCancelledCaptureNeverOpensPicker(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 		},
@@ -148,7 +148,7 @@ func TestGMOpensPickerWithDedupedRecurringSeries(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 			recurringCalendarEventHeadline("standup-2", "series-standup", "Weekly Standup", now.Add(7*24*time.Hour), now.Add(7*24*time.Hour+30*time.Minute)),
@@ -190,7 +190,7 @@ func TestGMDefaultPrefersInProgressInstanceOverAFutureInstanceOfSameSeries(t *te
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			// series-standup has two instances synced at once: today's,
 			// already in progress (started 5m ago, ends in 25m), and
@@ -236,7 +236,7 @@ func TestGMDefaultsToShortestInProgressMeeting(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			// Long meeting: started 2h ago, ends in 1h (3h total) — in progress.
 			recurringCalendarEventHeadline("offsite-1", "series-offsite", "Team Offsite", now.Add(-2*time.Hour), now.Add(time.Hour)),
@@ -279,7 +279,7 @@ func TestGMDefaultsToNextStartTimeWhenNothingInProgress(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("planning-1", "series-planning", "Sprint Planning", now.Add(2*time.Hour), now.Add(3*time.Hour)),
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
@@ -311,7 +311,7 @@ func TestGMInProgressButOnlyMaybeDoesNotOutrankAcceptedUpcoming(t *testing.T) {
 		"tentative",
 	)
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			tentativeInProgress,
 			// Starts in 5 minutes, much closer to now than the
@@ -347,7 +347,7 @@ func TestGMAcceptedInProgressStillOutranksMaybeInProgress(t *testing.T) {
 	// Longer, but actually accepted.
 	accepted := recurringCalendarEventHeadline("offsite-1", "series-offsite", "Team Offsite", now.Add(-time.Hour), now.Add(time.Hour))
 	ws.Files = append(ws.Files, &org.File{
-		Path:      filepath.Join(ws.Dir, "calendar.org"),
+		Path:      filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{tentative, accepted},
 	})
 	m := New(ws)
@@ -370,7 +370,7 @@ func TestGMRecentlyEndedMeetingRanksNearTop(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			// Ended 2 minutes ago.
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(-32*time.Minute), now.Add(-2*time.Minute)),
@@ -394,7 +394,7 @@ func TestGMFilterNarrowsBySubstring(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 			recurringCalendarEventHeadline("planning-1", "series-planning", "Sprint Planning", now.Add(2*time.Hour), now.Add(3*time.Hour)),
@@ -426,7 +426,7 @@ func TestGMFilterAlsoMatchesAttendeeTag(t *testing.T) {
 	planning := recurringCalendarEventHeadline("planning-1", "series-planning", "Sprint Planning", now.Add(2*time.Hour), now.Add(3*time.Hour))
 	planning.Tags = append(planning.Tags, "@bob")
 	ws.Files = append(ws.Files, &org.File{
-		Path:      filepath.Join(ws.Dir, "calendar.org"),
+		Path:      filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{standup, planning},
 	})
 	m := New(ws)
@@ -451,7 +451,7 @@ func TestGMFilterIgnoresRecurringSystemTag(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 		},
@@ -473,7 +473,7 @@ func TestGMEnterAttachesHighlightedMeeting(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 		},
@@ -512,7 +512,7 @@ func TestGMOffersOneOffEvent(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			oneOffCalendarEventHeadline("kickoff-1", "Client Kickoff", now.Add(time.Hour), now.Add(2*time.Hour)),
 		},
@@ -551,7 +551,7 @@ func TestGMAttachOneOffEventUsesEventProperties(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			oneOffCalendarEventHeadline("kickoff-1", "Client Kickoff", now.Add(time.Hour), now.Add(2*time.Hour)),
 		},
@@ -581,7 +581,7 @@ func TestGMEnterOnAttachedOneOffEventDetaches(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			oneOffCalendarEventHeadline("kickoff-1", "Client Kickoff", now.Add(time.Hour), now.Add(2*time.Hour)),
 		},
@@ -610,7 +610,7 @@ func TestGMOneOffAndRecurringCandidatesCoexist(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 			oneOffCalendarEventHeadline("kickoff-1", "Client Kickoff", now.Add(2*time.Hour), now.Add(3*time.Hour)),
@@ -646,7 +646,7 @@ func TestGMAttachOneOffEventIsUndoable(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			oneOffCalendarEventHeadline("kickoff-1", "Client Kickoff", now.Add(time.Hour), now.Add(2*time.Hour)),
 		},
@@ -683,7 +683,7 @@ func TestGMEnterOnAttachedMeetingDetaches(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 		},
@@ -716,7 +716,7 @@ func TestGMAttachDetachKeepsIDsAndLinksAligned(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 			recurringCalendarEventHeadline("planning-1", "series-planning", "Sprint Planning", now.Add(2*time.Hour), now.Add(3*time.Hour)),
@@ -758,7 +758,7 @@ func TestGMEnterPreservesOtherAttachedMeetings(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 			recurringCalendarEventHeadline("planning-1", "series-planning", "Sprint Planning", now.Add(2*time.Hour), now.Add(3*time.Hour)),
@@ -784,7 +784,7 @@ func TestGMEscCancelsWithoutChangingProperty(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 		},
@@ -808,7 +808,7 @@ func TestGMAttachIsUndoable(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 		},
@@ -845,7 +845,7 @@ func TestGMArrowKeysMoveHighlight(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 			recurringCalendarEventHeadline("planning-1", "series-planning", "Sprint Planning", now.Add(2*time.Hour), now.Add(3*time.Hour)),
@@ -877,7 +877,7 @@ func TestGMTypedLettersFilterRatherThanNavigate(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("jam-1", "series-jam", "Jam session", now.Add(time.Hour), now.Add(90*time.Minute)),
 		},
@@ -907,7 +907,7 @@ func TestMeetingCandidatesShowInInfoBuffer(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 		},
@@ -938,7 +938,7 @@ func TestMeetingPickerHighlightsCurrentCandidateInInfoBuffer(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 			recurringCalendarEventHeadline("planning-1", "series-planning", "Sprint Planning", now.Add(2*time.Hour), now.Add(3*time.Hour)),
@@ -968,7 +968,7 @@ func TestMeetingFilterWithNoMatchesShowsNothingAndEnterKeepsSlot(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 		},
@@ -1052,7 +1052,7 @@ func TestGMAttachShowsMeetingColumnImmediately(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 		},
@@ -1080,7 +1080,7 @@ func TestGMRefusesOnImmutableEntry(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			recurringCalendarEventHeadline("standup-1", "series-standup", "Weekly Standup", now.Add(time.Hour), now.Add(90*time.Minute)),
 		},

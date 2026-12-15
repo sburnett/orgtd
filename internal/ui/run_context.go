@@ -18,6 +18,7 @@ import (
 type runContext struct {
 	Dir     string            `json:"dir"`
 	View    string            `json:"view"`
+	Path    string            `json:"path,omitempty"` // what an "edit" view shows, relative to Dir
 	File    string            `json:"file,omitempty"`
 	Entries []runContextEntry `json:"entries"`
 }
@@ -66,6 +67,9 @@ func (m *Model) runTargets() []*org.Headline {
 // every file is saved, so line numbers match what's on disk.
 func (m *Model) buildRunContext(targets []*org.Headline) runContext {
 	ctx := runContext{Dir: m.ws.Dir, View: viewSpecs[m.view].command, Entries: []runContextEntry{}}
+	if m.view == pathView {
+		ctx.View, ctx.Path = "edit", cleanScope(m.scope)
+	}
 	if len(targets) == 0 {
 		if f := m.currentRowFile(); f != nil {
 			ctx.File = f.Path
@@ -122,7 +126,7 @@ func (m *Model) buildRunContext(targets []*org.Headline) runContext {
 // runContextVars names every variable :run passes as context: env's and
 // ORGTD_CONTEXT.
 var runContextVars = []string{
-	"ORGTD_DIR", "ORGTD_VIEW", "ORGTD_COUNT", "ORGTD_CONTEXT",
+	"ORGTD_DIR", "ORGTD_VIEW", "ORGTD_PATH", "ORGTD_COUNT", "ORGTD_CONTEXT",
 	"ORGTD_FILE", "ORGTD_LINE", "ORGTD_TITLE", "ORGTD_TODO",
 	"ORGTD_TAGS", "ORGTD_OUTLINE_PATH", "ORGTD_ID",
 }
@@ -155,6 +159,9 @@ func (ctx runContext) env() []string {
 		"ORGTD_DIR=" + ctx.Dir,
 		"ORGTD_VIEW=" + ctx.View,
 		"ORGTD_COUNT=" + strconv.Itoa(len(ctx.Entries)),
+	}
+	if ctx.Path != "" {
+		env = append(env, "ORGTD_PATH="+ctx.Path)
 	}
 	if ctx.File != "" {
 		env = append(env, "ORGTD_FILE="+ctx.File)

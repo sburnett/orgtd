@@ -8,6 +8,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,7 +16,9 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/sburnett/orgtd/internal/extprog"
 	"github.com/sburnett/orgtd/internal/org"
+	"github.com/sburnett/orgtd/internal/workspace"
 )
 
 // Config is the config file's contents, and also the shape of orgtd's
@@ -32,8 +35,10 @@ type Config struct {
 	URLFormatter     string `toml:"url_formatter"`
 	AgendaWindowDays int    `toml:"agenda_window_days"`
 
-	// DefaultView is the view orgtd opens in, named by its ":command"
-	// (one of StartViews). Empty falls back to the built-in default,
+	// DefaultView is what orgtd opens in: a view named by its ":command"
+	// (one of StartViews), or else a file or folder as ":edit" takes it —
+	// a path relative to OrgDir, "." for OrgDir itself (see
+	// CheckDefaultView). Empty falls back to the built-in default,
 	// agenda.
 	DefaultView string `toml:"default_view"`
 
@@ -44,18 +49,18 @@ type Config struct {
 	InboxFile string `toml:"inbox_file"`
 
 	// CalendarFile is the base name of the file excluded from the
-	// outline view and shown instead, grouped by day, in the :calendar
+	// folder views and shown instead, grouped by day, in the :calendar
 	// view — the file gcalsync writes. Empty falls back to the built-in
-	// default, calendar.org.
+	// default, .calendar.org (a dotfile, so other tools hide it too).
 	CalendarFile string `toml:"calendar_file"`
 
 	// MeetingTagsFile is the base name of the file holding durable
 	// meeting tags — records mapping one or more Google Calendar
 	// recurring/event IDs to a set of tags, so "gt" on a :calendar entry
 	// survives :sync-calendar's wholesale regeneration of CalendarFile.
-	// Excluded from the outline view and shown instead, as an editable
+	// Excluded from the folder views and shown instead, as an editable
 	// outline of its own, in the :meeting-tags view. Empty falls back to
-	// the built-in default, meeting-tags.org.
+	// the built-in default, .meeting-tags.org.
 	MeetingTagsFile string `toml:"meeting_tags_file"`
 
 	// OutlineIgnoreFiles are filepath.Match globs, matched against a
@@ -266,15 +271,57 @@ func (c *Config) CheckFileNames() error {
 
 // StartViews are the views default_view may name, by their ":command":
 // the ones that list entries. :config, :log and :help aren't among them.
-var StartViews = []string{"agenda", "outline", "calendar", "reference", "tags", "snippets", "meeting-tags"}
+// Anything else default_view says is a file or folder (see
+// CheckDefaultView).
+var StartViews = []string{"agenda", "calendar", "tags", "snippets", "meeting-tags"}
 
-// CheckDefaultView reports an error if c.DefaultView is set to something
-// other than one of StartViews.
+// CheckDefaultView reports an error if c.DefaultView is neither one of
+// StartViews nor a path ":edit" could open: relative to the org
+// directory, with no ".." climbing out of it, and no backslash (kept
+// out everywhere, as for the file-name settings, so a shared .orgtd.toml
+// stays portable). Whether the path exists is up to the UI, which opens
+// a missing file as a new, empty one, as ":edit" does.
 func (c *Config) CheckDefaultView() error {
-	if c.DefaultView == "" || slices.Contains(StartViews, c.DefaultView) {
+	v := c.DefaultView
+	if v == "" || slices.Contains(StartViews, v) {
 		return nil
 	}
-	return fmt.Errorf("default_view: %q isn't a view; use one of %s", c.DefaultView, strings.Join(StartViews, ", "))
+	if slices.Contains(otherViews, v) {
+		return fmt.Errorf("default_view: orgtd can't open in %q; use one of %s, or a file or folder", v, strings.Join(StartViews, ", "))
+	}
+	clean := path.Clean(v)
+	if strings.Contains(v, `\`) || path.IsAbs(v) || clean == ".." || strings.HasPrefix(clean, "../") {
+		return fmt.Errorf("default_view: %q is neither a view (%s) nor a file or folder inside the org directory", v, strings.Join(StartViews, ", "))
+	}
+	return nil
+}
+
+// otherViews are views default_view can't name (see StartViews), so a
+// value naming one is an error rather than taken for a path.
+var otherViews = []string{"config", "log", "help"}
+
+// CheckDefaultViewPath reports an error if c.DefaultView names a path
+// (anything but one of StartViews) with nothing at it in the org
+// directory orgDir: no such folder, and no such file, with or without
+// ".org" added — most likely a typo, which would otherwise open as a
+// new, empty file.
+func (c *Config) CheckDefaultViewPath(orgDir string) error {
+	v := c.DefaultView
+	if v == "" || slices.Contains(StartViews, v) {
+		return nil
+	}
+	p := filepath.Join(orgDir, filepath.FromSlash(v))
+	if _, err := os.Stat(p); err == nil {
+		return nil
+	}
+	if _, err := os.Stat(p + ".org"); err == nil && path.Ext(v) != ".org" {
+		return nil
+	}
+	hint := ""
+	if v == "outline" {
+		hint = ` (the outline view is now ":e .", so default_view = ".")`
+	}
+	return fmt.Errorf("default_view: %q is neither a view (%s) nor a file or folder in %s%s", v, strings.Join(StartViews, ", "), orgDir, hint)
 }
 
 // isBaseName reports whether name is a plain file name: no path
@@ -673,8 +720,8 @@ func Default() Config {
 		DefaultView:        "agenda",
 		SnippetsWindowDays: 7,
 		InboxFile:          "inbox.org",
-		CalendarFile:       "calendar.org",
-		MeetingTagsFile:    "meeting-tags.org",
+		CalendarFile:       ".calendar.org",
+		MeetingTagsFile:    ".meeting-tags.org",
 		ScratchDir:         "scratch",
 		HideClosedAfter:    Duration(5 * time.Minute),
 		MainBranch:         "main",
@@ -802,4 +849,22 @@ func expandHome(path string) string {
 		return home
 	}
 	return filepath.Join(home, path[2:])
+}
+
+// ScratchPath resolves ScratchDir for the org directory orgDir: a
+// leading "~" is expanded, and a relative path is taken from orgDir.
+func (c *Config) ScratchPath(orgDir string) string {
+	dir := extprog.ExpandHome(c.ScratchDir)
+	if filepath.IsAbs(dir) {
+		return dir
+	}
+	return filepath.Join(orgDir, dir)
+}
+
+// WorkspaceFilter returns which files under the org directory orgDir are
+// loaded and saved (see workspace.Filter): every *.org file but those
+// OutlineIgnoreFiles matches, those in dot-directories, and those in the
+// scratch directory.
+func (c *Config) WorkspaceFilter(orgDir string) workspace.Filter {
+	return workspace.NewFilter(orgDir, c.OutlineIgnoreFiles, c.ScratchPath(orgDir))
 }

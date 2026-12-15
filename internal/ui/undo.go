@@ -328,7 +328,10 @@ type insertContext struct {
 	// rollbackInsert goes back to it, as does a commit without
 	// switchToOutline.
 	switchedFrom viewKind
-	switched     bool
+	// switchedFromScope is the scope switchedFrom showed, if it was
+	// pathView.
+	switchedFromScope string
+	switched          bool
 }
 
 // spliceAction is the shared machinery behind insertAction and
@@ -468,7 +471,7 @@ func (m *Model) commitInsert(ctx insertContext, tentative *org.Headline, final [
 func (m *Model) rollbackInsert(ctx insertContext, tentative *org.Headline) {
 	m.spliceReplace([]*org.Headline{tentative}, nil)
 	if ctx.switched {
-		m.switchToViewNoJump(ctx.switchedFrom)
+		m.returnToView(ctx.switchedFrom, ctx.switchedFromScope)
 	}
 	m.rebuildRows()
 	originFile := ctx.originFile

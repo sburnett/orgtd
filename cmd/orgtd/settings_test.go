@@ -308,7 +308,7 @@ func TestResolveLayersPrecedenceFlagUserRepoDefault(t *testing.T) {
 	if got.Colors.TODO != "#aa0000" || got.Colors.Done != "#0000aa" {
 		t.Errorf("colors = %+v, want todo from repo, done from user", got.Colors)
 	}
-	if got.CalendarFile != "calendar.org" || src.Of("calendar_file") != config.LayerDefault {
+	if got.CalendarFile != ".calendar.org" || src.Of("calendar_file") != config.LayerDefault {
 		t.Errorf("calendar_file = %q from %q, want the default", got.CalendarFile, src.Of("calendar_file"))
 	}
 	if src.Of("org_dir") != config.LayerUser {

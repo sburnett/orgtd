@@ -20,7 +20,7 @@ func TestEntriesForMeetingIncludesTagMatchedEntry(t *testing.T) {
 	meeting.Tags = []string{"@alice"}
 	item := &org.Headline{Level: 1, Title: "Prep slides", Tags: []string{"@alice"}}
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{item}},
 	)
 	m := New(ws)
@@ -42,7 +42,7 @@ func TestEntriesForMeetingExcludesRecurringTagAlone(t *testing.T) {
 	meeting := recurringCalendarEventHeadline("instance-1", "series-abc", "Weekly Standup", now, now.Add(time.Hour))
 	item := &org.Headline{Level: 1, Title: "Unrelated", Tags: []string{"recurring"}}
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{item}},
 	)
 	m := New(ws)
@@ -62,7 +62,7 @@ func TestEntriesForMeetingExcludesDoneTagMatchedItem(t *testing.T) {
 	meeting.Tags = []string{"@alice"}
 	item := &org.Headline{Level: 1, Keyword: "DONE", Title: "Already handled", Tags: []string{"@alice"}}
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{item}},
 	)
 	m := New(ws)
@@ -83,7 +83,7 @@ func TestEntriesForMeetingDoesNotDuplicateExplicitAndTagMatch(t *testing.T) {
 	item := linkedToOneOffMeetings("Bring the deck", "kickoff-1")
 	item.Tags = []string{"@alice"}
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{item}},
 	)
 	m := New(ws)
@@ -106,7 +106,7 @@ func TestEntriesForMeetingExcludesOtherCalendarEventFromTagMatch(t *testing.T) {
 	meeting2 := oneOffCalendarEventHeadline("standup-1", "Standup", now, now.Add(time.Hour))
 	meeting2.Tags = []string{"@alice"}
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting1, meeting2}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting1, meeting2}},
 	)
 	m := New(ws)
 
@@ -125,7 +125,7 @@ func TestMeetingsSectionGroupsTagMatchedItemUnderMeetingHeader(t *testing.T) {
 	meeting.Tags = append(meeting.Tags, "@alice")
 	item := &org.Headline{Level: 1, Title: "Follow up on last week's blocker", Tags: []string{"@alice"}}
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{item}},
 	)
 	m := New(ws)
@@ -158,7 +158,7 @@ func TestCalendarViewShowsTagMatchedItem(t *testing.T) {
 	event.Tags = []string{"@alice"}
 	linked := &org.Headline{Level: 1, Title: "Follow up on budget", Tags: []string{"@alice"}}
 	ws.Files = append(ws.Files,
-		&org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}},
+		&org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}},
 		&org.File{Path: filepath.Join(ws.Dir, "projects.org"), Headlines: []*org.Headline{linked}},
 	)
 	m := New(ws)
@@ -189,7 +189,7 @@ func TestCalendarEventLinksIncludesTagMatchedMeeting(t *testing.T) {
 	event.Tags = []string{"@alice"}
 	item := &org.Headline{Level: 1, Title: "Follow up on budget", Tags: []string{"@alice"}}
 	ws.Files = append(ws.Files,
-		&org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}},
+		&org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}},
 		&org.File{Path: filepath.Join(ws.Dir, "projects.org"), Headlines: []*org.Headline{item}},
 	)
 	m := New(ws)
@@ -214,7 +214,7 @@ func TestCalendarEventLinksNoDuplicateWhenBothExplicitAndTagMatch(t *testing.T) 
 	item.SetProperty("GCAL_EVENT_LINKS", "[[https://calendar.google.com/event?eid=abc123][Meeting abc123]]")
 	item.Tags = []string{"@alice"}
 	ws.Files = append(ws.Files,
-		&org.File{Path: filepath.Join(ws.Dir, "calendar.org"), Headlines: []*org.Headline{event}},
+		&org.File{Path: filepath.Join(ws.Dir, ".calendar.org"), Headlines: []*org.Headline{event}},
 		&org.File{Path: filepath.Join(ws.Dir, "projects.org"), Headlines: []*org.Headline{item}},
 	)
 	m := New(ws)
@@ -235,7 +235,7 @@ func TestMeetingColumnShowsForTagMatchedEntry(t *testing.T) {
 	meeting.Tags = []string{"@alice"}
 	item := &org.Headline{Level: 1, Keyword: "TODO", Title: "Prep slides", Tags: []string{"@alice"}}
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{item}},
 	)
 	m := New(ws)
@@ -254,7 +254,7 @@ func TestMeetingColumnBlankForRecurringTagOnlyMatch(t *testing.T) {
 	meeting := recurringCalendarEventHeadline("instance-1", "series-abc", "Weekly Standup", now, now.Add(time.Hour))
 	item := &org.Headline{Level: 1, Keyword: "TODO", Title: "Unrelated", Tags: []string{"recurring"}}
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{item}},
 	)
 	m := New(ws)
@@ -274,7 +274,7 @@ func TestMeetingColumnBlankWhenTagMatchesNothing(t *testing.T) {
 	meeting.Tags = []string{"@alice"}
 	item := &org.Headline{Level: 1, Keyword: "TODO", Title: "Unrelated", Tags: []string{"@bob"}}
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{meeting}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{meeting}},
 		&org.File{Path: "projects.org", Headlines: []*org.Headline{item}},
 	)
 	m := New(ws)
@@ -293,7 +293,7 @@ func TestTagLinkedMeetingCandidatesExcludesEventsOwnMeeting(t *testing.T) {
 	event := oneOffCalendarEventHeadline("kickoff-1", "Client Kickoff", now, now.Add(time.Hour))
 	event.Tags = []string{"@alice"}
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{event}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{event}},
 	)
 	m := New(ws)
 
@@ -317,7 +317,7 @@ func TestTagLinkedMeetingCandidatesExcludesOtherCalendarEvent(t *testing.T) {
 	event2 := oneOffCalendarEventHeadline("standup-1", "Standup", now, now.Add(time.Hour))
 	event2.Tags = []string{"@alice"}
 	ws := meetingsFixture(
-		&org.File{Path: "calendar.org", Headlines: []*org.Headline{event1, event2}},
+		&org.File{Path: ".calendar.org", Headlines: []*org.Headline{event1, event2}},
 	)
 	m := New(ws)
 

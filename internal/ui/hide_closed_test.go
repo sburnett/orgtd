@@ -10,7 +10,6 @@ import (
 
 	"github.com/sburnett/orgtd/internal/config"
 	"github.com/sburnett/orgtd/internal/org"
-	"github.com/sburnett/orgtd/internal/workspace"
 )
 
 // closedTS formats t the way applyStatus itself stamps a CLOSED
@@ -169,7 +168,7 @@ func TestWriteIncludesStaleDoneEntriesHiddenFromTheOutline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseFile: %v", err)
 	}
-	ws := &workspace.Workspace{Dir: dir, Files: []*org.File{f}}
+	ws := fixtureWorkspace(dir, []*org.File{f})
 	m := New(ws, WithHideClosedAfter(24*time.Hour))
 
 	if rowIndex(m, "Old finished task") >= 0 {

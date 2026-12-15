@@ -51,7 +51,7 @@ func KeywordRole(cfg config.Config, keyword string) string {
 }
 
 // Entries collects one entry per (headline, relevant date) pair across
-// every non-reference file in ws, for every headline that's active (not
+// every file in ws, for every headline that's active (not
 // done) and whose keyword isn't agenda = "skip" (SOMEDAY by default) —
 // that state is excluded from the dated sections entirely, even for a
 // date within the window. Only dates on or before today +
@@ -70,9 +70,6 @@ func Entries(ws *workspace.Workspace, cfg config.Config, today time.Time) []Entr
 		entries = append(entries, Entry{Headline: h, Label: label, Date: date, Repeater: orgdate.RepeaterCookie(ts), Missed: missed})
 	}
 	for _, f := range ws.Files {
-		if ws.IsReference(f) {
-			continue
-		}
 		org.Walk(f.Headlines, func(h *org.Headline) {
 			if kw.IsDone(h.Keyword) || KeywordRole(cfg, h.Keyword) == config.AgendaSkip {
 				return
@@ -118,7 +115,7 @@ func BySection(ws *workspace.Workspace, cfg config.Config, today time.Time) map[
 }
 
 // NextActionHeadlines returns every headline whose keyword has agenda =
-// "next" (NEXT by default) across every non-reference file in ws, in
+// "next" (NEXT by default) across every file in ws, in
 // file/tree order — regardless of whether it has a SCHEDULED or DEADLINE
 // date, since NEXT is GTD's "immediately actionable" state on its own
 // merits. A NEXT item with a near-term date additionally appears in its
@@ -126,9 +123,6 @@ func BySection(ws *workspace.Workspace, cfg config.Config, today time.Time) map[
 func NextActionHeadlines(ws *workspace.Workspace, cfg config.Config) []*org.Headline {
 	var next []*org.Headline
 	for _, f := range ws.Files {
-		if ws.IsReference(f) {
-			continue
-		}
 		org.Walk(f.Headlines, func(h *org.Headline) {
 			if KeywordRole(cfg, h.Keyword) == config.AgendaNext {
 				next = append(next, h)

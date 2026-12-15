@@ -96,7 +96,7 @@ func (m *Model) gitStore() (*gitstore.Store, error) {
 		return g.store, g.openErr
 	}
 	g.tried = true
-	g.store, g.openErr = gitstore.Open(m.ws.Dir, m.cfg.MainBranch, m.cfg.OutlineIgnoreFiles, m.kw)
+	g.store, g.openErr = gitstore.Open(m.ws.Dir, m.cfg.MainBranch, m.cfg.WorkspaceFilter(m.ws.Dir), m.kw)
 	if g.openErr == nil {
 		g.seen, g.openErr = g.store.Head()
 		g.others, _ = g.store.OtherInstances()
@@ -279,7 +279,7 @@ func (m *Model) reloadChanged(head plumbing.Hash, snapshot map[string][]byte, sk
 	}
 	var added bool
 	for rel, content := range snapshot {
-		if loaded[rel] || !m.loadable(rel) {
+		if loaded[rel] {
 			continue
 		}
 		f, err := org.ParseContent(content, filepath.Join(m.ws.Dir, filepath.FromSlash(rel)), m.kw)
@@ -304,13 +304,6 @@ func (m *Model) reloadChanged(head plumbing.Hash, snapshot map[string][]byte, sk
 		m.recomputeDirty()
 	}
 	return reloaded, behind
-}
-
-// loadable reports whether rel, a managed file on the main branch that
-// isn't loaded, should be: it's in the org directory or reference/
-// (gitstore only reports those), so anything but a dotfile.
-func (m *Model) loadable(rel string) bool {
-	return !strings.HasPrefix(filepath.Base(rel), ".")
 }
 
 // safeToReload reports whether files can be swapped out from under the

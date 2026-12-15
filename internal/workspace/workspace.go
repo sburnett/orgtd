@@ -5,53 +5,108 @@
 package workspace
 
 import (
-	"errors"
 	"fmt"
 	"io/fs"
-	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/sburnett/orgtd/internal/org"
 )
 
-// ReferenceDir is the one subdirectory of the workspace directory whose
-// *.org files are loaded too: reference material (see IsReference), kept
-// out of the task views.
-const ReferenceDir = "reference"
-
-// Workspace holds every org file found directly in a directory, plus
-// those directly in its reference/ subdirectory.
+// Workspace holds every org file found in a directory tree (see Load).
 type Workspace struct {
 	Dir   string
 	Files []*org.File // sorted by Path
 }
 
-// Load discovers *.org files directly inside dir, and directly inside
-// dir's reference/ subdirectory (if it exists), and parses each of them.
-// Neither scan is recursive: any other subdirectory, including the UI's
-// scratch/ buffer directory, is never scanned. A file whose base name
-// matches one of the ignore globs (see Ignored) is skipped without being
-// read; a malformed glob is an error. Files are parsed with kw's
-// keywords.
-func Load(dir string, kw org.Keywords, ignore ...string) (*Workspace, error) {
-	for _, pattern := range ignore {
+// Filter decides which paths under the workspace directory are org files
+// orgtd loads and manages: every *.org file at any depth, except one
+// whose base name matches an Ignore glob (outline_ignore_files), one
+// inside a dot-directory (.git, say), and one inside a Skip directory.
+// Dotfiles themselves (.calendar.org) are included: they're loaded, just
+// left out of the folder views. gitstore uses the same Filter, so what's
+// loaded and what a save commits always agree.
+type Filter struct {
+	Ignore []string // globs matched against a file's base name
+	Skip   []string // slash-separated directories, relative to the workspace directory, never scanned (the scratch directory)
+}
+
+// NewFilter returns the Filter for the workspace directory dir: ignore is
+// outline_ignore_files, and skip lists absolute directories never to
+// scan, of which only those inside dir matter (the scratch directory,
+// when it lives there).
+func NewFilter(dir string, ignore []string, skip ...string) Filter {
+	f := Filter{Ignore: ignore}
+	for _, s := range skip {
+		rel, err := filepath.Rel(dir, s)
+		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue
+		}
+		f.Skip = append(f.Skip, filepath.ToSlash(rel))
+	}
+	return f
+}
+
+// Check reports an error for a malformed Ignore glob.
+func (f Filter) Check() error {
+	for _, pattern := range f.Ignore {
 		if _, err := filepath.Match(pattern, ""); err != nil {
-			return nil, fmt.Errorf("workspace: ignore pattern %q: %w", pattern, err)
+			return fmt.Errorf("workspace: ignore pattern %q: %w", pattern, err)
 		}
 	}
-	paths, err := orgPaths(dir, ignore)
+	return nil
+}
+
+// ScansDir reports whether the directory rel (slash-separated, relative
+// to the workspace directory; "." or "" is the directory itself) is
+// scanned for org files: it isn't, and nor is anything under it, if any
+// of its components starts with "." or it's under a Skip directory.
+func (f Filter) ScansDir(rel string) bool {
+	rel = path.Clean(rel)
+	if rel == "." {
+		return true
+	}
+	if rel == ".." || strings.HasPrefix(rel, "../") || path.IsAbs(rel) {
+		return false
+	}
+	for _, part := range strings.Split(rel, "/") {
+		if strings.HasPrefix(part, ".") {
+			return false
+		}
+	}
+	for _, s := range f.Skip {
+		if rel == s || strings.HasPrefix(rel, s+"/") {
+			return false
+		}
+	}
+	return true
+}
+
+// Includes reports whether rel (slash-separated, relative to the
+// workspace directory) is an org file orgtd loads and manages.
+func (f Filter) Includes(rel string) bool {
+	dir, name := path.Split(rel)
+	if path.Ext(name) != ".org" || strings.HasPrefix(name, ".#") || Ignored(name, f.Ignore) {
+		return false // .#name.org: an Emacs lock file
+	}
+	return f.ScansDir(dir)
+}
+
+// Load discovers the *.org files under dir that filter includes, at any
+// depth (see Filter), and parses each of them with kw's keywords. A file
+// an ignore glob matches is skipped without being read; a malformed glob
+// is an error. Symbolic links to directories aren't followed.
+func Load(dir string, kw org.Keywords, filter Filter) (*Workspace, error) {
+	if err := filter.Check(); err != nil {
+		return nil, err
+	}
+	paths, err := OrgPaths(dir, filter)
 	if err != nil {
 		return nil, err
 	}
-	refPaths, err := orgPaths(filepath.Join(dir, ReferenceDir), ignore)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
-	}
-	paths = append(paths, refPaths...)
-	sort.Strings(paths)
-
 	ws := &Workspace{Dir: dir}
 	for _, p := range paths {
 		f, err := org.ParseFile(p, kw)
@@ -63,6 +118,38 @@ func Load(dir string, kw org.Keywords, ignore ...string) (*Workspace, error) {
 	return ws, nil
 }
 
+// OrgPaths lists, sorted, every file under dir that filter includes —
+// symbolic links among them, which aren't followed into directories but
+// are listed like files.
+func OrgPaths(dir string, filter Filter) ([]string, error) {
+	var paths []string
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if p == dir {
+				return fmt.Errorf("workspace: reading %s: %w", dir, err)
+			}
+			return nil // an unreadable subdirectory is skipped
+		}
+		rel, _ := filepath.Rel(dir, p)
+		rel = filepath.ToSlash(rel)
+		if d.IsDir() {
+			if !filter.ScansDir(rel) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if filter.Includes(rel) { // a symbolic link to a file too
+			paths = append(paths, p)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(paths)
+	return paths, nil
+}
+
 // Ignored reports whether the base name name matches one of the globs in
 // patterns (filepath.Match syntax).
 func Ignored(name string, patterns []string) bool {
@@ -72,39 +159,22 @@ func Ignored(name string, patterns []string) bool {
 	})
 }
 
-// orgPaths lists the *.org files directly inside dir (not its
-// subdirectories), leaving out any Ignored by ignore.
-func orgPaths(dir string, ignore []string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
+// Rel returns f's path relative to the workspace directory,
+// slash-separated ("notes.org", "projects/house.org").
+func (w *Workspace) Rel(f *org.File) string {
+	rel, err := filepath.Rel(w.Dir, f.Path)
 	if err != nil {
-		return nil, fmt.Errorf("workspace: reading %s: %w", dir, err)
+		return filepath.ToSlash(f.Path)
 	}
-	var paths []string
-	for _, e := range entries {
-		if e.IsDir() || filepath.Ext(e.Name()) != ".org" || Ignored(e.Name(), ignore) {
-			continue
-		}
-		paths = append(paths, filepath.Join(dir, e.Name()))
-	}
-	return paths, nil
-}
-
-// IsReference reports whether f lives in the workspace's reference/
-// subdirectory — reference material in GTD's sense: information with no
-// action attached, which the UI shows only in :reference (and, by tag,
-// alongside meetings and in :tags) and never treats as tasks. A file is
-// told apart by its directory, not its name, so reference/inbox.org is
-// not the inbox.
-func (w *Workspace) IsReference(f *org.File) bool {
-	return filepath.Clean(filepath.Dir(f.Path)) == filepath.Join(filepath.Clean(w.Dir), ReferenceDir)
+	return filepath.ToSlash(rel)
 }
 
 // IsNamed reports whether f is the file directly in the workspace
 // directory whose base name is name — how a configured special file
-// (inbox, calendar, meeting-tags) is found. A file of the same name in
-// reference/ is just reference material, not that file.
+// (inbox, calendar, meeting-tags) is found. A file of the same name in a
+// subdirectory is an ordinary file, not that one.
 func (w *Workspace) IsNamed(f *org.File, name string) bool {
-	return filepath.Base(f.Path) == name && !w.IsReference(f)
+	return w.Rel(f) == name
 }
 
 // FileOf returns the loaded file that h's tree belongs to — found by

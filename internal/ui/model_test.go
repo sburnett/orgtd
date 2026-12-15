@@ -94,7 +94,7 @@ func loadFixtureCopy(t *testing.T) *workspace.Workspace {
 	}
 
 	initRepo(t, dst)
-	ws, err := workspace.Load(dst, org.DefaultKeywords())
+	ws, err := workspace.Load(dst, org.DefaultKeywords(), workspace.Filter{})
 	if err != nil {
 		t.Fatalf("workspace.Load: %v", err)
 	}

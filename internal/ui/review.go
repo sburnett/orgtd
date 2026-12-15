@@ -117,15 +117,16 @@ func (m *Model) deactivateReview() {
 
 // jumpToReviewTarget ("gc") moves the cursor to the real row of the
 // item currently pinned for review, wherever it sits in the outline —
-// switching to the outline first if the current view doesn't show it. A
+// switching to its folder first if the current view doesn't show it
+// (see showFileOf). A
 // no-op if review is off or the inbox is empty.
 func (m *Model) jumpToReviewTarget() {
 	if !m.reviewActive || m.reviewTarget == nil {
 		return
 	}
 	m.pushJump()
-	if !m.spec().outlineRows {
-		m.switchToViewNoJump(outlineView)
+	if !m.rowsContainHeadline(m.reviewTarget) {
+		m.showFileOf(m.reviewTarget)
 	}
 	m.focusHeadline(m.reviewTarget)
 }

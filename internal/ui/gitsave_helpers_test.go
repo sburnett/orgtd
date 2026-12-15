@@ -8,6 +8,7 @@ import (
 
 	"github.com/sburnett/orgtd/internal/gitstore"
 	"github.com/sburnett/orgtd/internal/org"
+	"github.com/sburnett/orgtd/internal/workspace"
 )
 
 // initRepo makes dir the root of a git repository on branch main, with
@@ -20,7 +21,7 @@ func initRepo(t *testing.T, dir string) {
 	}); err != nil && err != git.ErrRepositoryAlreadyExists {
 		t.Fatal(err)
 	}
-	s, err := gitstore.Open(dir, "main", nil, org.DefaultKeywords())
+	s, err := gitstore.Open(dir, "main", workspace.Filter{}, org.DefaultKeywords())
 	if err != nil {
 		t.Fatal(err)
 	}

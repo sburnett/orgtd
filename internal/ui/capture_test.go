@@ -110,7 +110,7 @@ func TestCaptureDoesNotAttachCalendarMeetingInfo(t *testing.T) {
 	ws := loadFixture(t)
 	now := time.Now()
 	ws.Files = append(ws.Files, &org.File{
-		Path: filepath.Join(ws.Dir, "calendar.org"),
+		Path: filepath.Join(ws.Dir, ".calendar.org"),
 		Headlines: []*org.Headline{
 			calendarEventHeadline("one-off", now.Add(-30*time.Minute), now.Add(30*time.Minute)),
 			recurringCalendarEventHeadline("instance-1", "series-abc", "Weekly Standup", now.Add(-30*time.Minute), now.Add(30*time.Minute)),
@@ -230,8 +230,8 @@ func TestCaptureFromAgendaViewSwitchesToOutline(t *testing.T) {
 	m = sendKey(m, "C")
 	m = commitCapture(t, m, "Buy stamps\n")
 
-	if m.view != outlineView {
-		t.Fatalf("view after capture = %v, want outlineView", m.view)
+	if m.view != pathView {
+		t.Fatalf("view after capture = %v, want pathView", m.view)
 	}
 	h := m.currentHeadline()
 	if h == nil || h.Title != "Buy stamps" {
@@ -252,8 +252,8 @@ func TestCaptureFromCalendarViewSwitchesToOutline(t *testing.T) {
 	m = sendKey(m, "C")
 	m = commitCapture(t, m, "Buy stamps\n")
 
-	if m.view != outlineView {
-		t.Fatalf("view after capture = %v, want outlineView", m.view)
+	if m.view != pathView {
+		t.Fatalf("view after capture = %v, want pathView", m.view)
 	}
 	h := m.currentHeadline()
 	if h == nil || h.Title != "Buy stamps" {
@@ -274,7 +274,7 @@ func TestCaptureWhileReviewingStaysInOutline(t *testing.T) {
 	m = sendKey(m, "C")
 	m = commitCapture(t, m, "Buy stamps\n")
 
-	if m.view != outlineView || !m.reviewActive {
+	if m.view != pathView || !m.reviewActive {
 		t.Fatalf("view after capture = %v, reviewActive = %v, want the outline with review still on", m.view, m.reviewActive)
 	}
 	h := m.currentHeadline()
