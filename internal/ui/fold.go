@@ -155,3 +155,126 @@ func setCollapsedRecursive(collapsed map[*org.Headline]bool, h *org.Headline, va
 		setCollapsedRecursive(collapsed, c, value)
 	}
 }
+
+// foldTarget is an entry the view's fold level applies to (see
+// applyFoldLevel), and how deeply its row is nested in the view: 1 for
+// a top-level row, one more for each row it's nested under.
+type foldTarget struct {
+	h     *org.Headline
+	depth int
+}
+
+// foldTargets returns every entry the current view could show, folds
+// or not (see searchRows), with its depth — nil in a view without
+// folds. Depth is counted from the rows themselves rather than an
+// entry's stars, so a skipped outline level (a "***" right under a
+// "*") is no extra step, and an event nested under its record in
+// :meeting-tags is one below it. A file or section row starts the
+// count over; body lines and the flat rows linked to a :calendar event
+// have no fold of their own and don't count. An entry shown twice
+// (one event under two records) takes the first.
+func (m *Model) foldTargets() []foldTarget {
+	if !m.spec().folds {
+		return nil
+	}
+	var targets []foldTarget
+	var stack []int // the row levels of the entries enclosing the current one
+	seen := make(map[*org.Headline]bool)
+	for _, r := range m.searchRows() {
+		if r.headline == nil {
+			stack = stack[:0]
+			continue
+		}
+		if r.kind == rowBody || r.kind == rowCalendarLinked {
+			continue
+		}
+		for len(stack) > 0 && stack[len(stack)-1] >= r.level {
+			stack = stack[:len(stack)-1]
+		}
+		stack = append(stack, r.level)
+		if !seen[r.headline] {
+			seen[r.headline] = true
+			targets = append(targets, foldTarget{h: r.headline, depth: len(stack)})
+		}
+	}
+	return targets
+}
+
+// maxFoldLevel is the fold level at which every fold among targets is
+// open, vim's deepest nesting: the depth of the deepest entry with
+// anything to fold.
+func (m *Model) maxFoldLevel(targets []foldTarget) int {
+	deepest := 0
+	for _, t := range targets {
+		if t.depth > deepest && m.hasFoldableContent(t.h) {
+			deepest = t.depth
+		}
+	}
+	return deepest
+}
+
+// currentFoldLevel is the window's fold level, capped at limit (the
+// view's maxFoldLevel): one set in a deeper view means everything open
+// here. Never set, it counts as everything open too.
+func (m *Model) currentFoldLevel(limit int) int {
+	if !m.foldLevelSet || m.foldLevel > limit {
+		return limit
+	}
+	return m.foldLevel
+}
+
+// applyFoldLevel sets the window's fold level and folds every entry in
+// the view to match, as vim does on changing 'foldlevel': an entry
+// deeper than level is closed, any other open, whatever zo/zc did to it
+// before. An entry with nothing to fold is left with no fold state at
+// all, so one that gains a child later (indented under it, say) shows
+// it rather than hiding it at once. Folds being shared, other windows
+// showing the same entries follow. The cursor stays on its row, or the
+// fold now hiding it.
+func (m *Model) applyFoldLevel(targets []foldTarget, level int) {
+	if len(targets) == 0 {
+		return
+	}
+	m.foldLevel, m.foldLevelSet = level, true
+	for _, t := range targets {
+		if m.hasFoldableContent(t.h) {
+			m.collapsed[t.h] = t.depth > level
+		} else {
+			delete(m.collapsed, t.h)
+		}
+	}
+	m.rebuildKeepingCursor()
+}
+
+// foldMore ("zm") folds one level more: lowers the fold level by one,
+// or by a count, but not below zero.
+func (m *Model) foldMore() {
+	n := m.takeCount()
+	targets := m.foldTargets()
+	m.applyFoldLevel(targets, max(m.currentFoldLevel(m.maxFoldLevel(targets))-n, 0))
+}
+
+// foldLess ("zr") folds one level less: raises the fold level by one, or
+// by a count, but not past every fold being open.
+func (m *Model) foldLess() {
+	n := m.takeCount()
+	targets := m.foldTargets()
+	limit := m.maxFoldLevel(targets)
+	m.applyFoldLevel(targets, min(m.currentFoldLevel(limit)+n, limit))
+}
+
+// foldCloseEverything ("zM") sets the fold level to zero, closing every
+// fold in the view.
+func (m *Model) foldCloseEverything() {
+	m.pendingCount = 0
+	m.applyFoldLevel(m.foldTargets(), 0)
+}
+
+// foldOpenEverything ("zR") sets the fold level to the view's deepest
+// nesting, opening every fold in it — long entries' too (see
+// overflows).
+func (m *Model) foldOpenEverything() {
+	m.pendingCount = 0
+	targets := m.foldTargets()
+	m.applyFoldLevel(targets, m.maxFoldLevel(targets))
+}

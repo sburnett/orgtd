@@ -359,7 +359,10 @@ others are parked in the leaves of a layout tree (`m.layout`, a
 again once one window is left, so an unsplit screen renders exactly as
 before). Switching windows swaps the embedded state with a leaf's.
 Everything else — workspace, undo, folds (`collapsed`), marks,
-registers, search — is shared.
+registers, search — is shared. The window's fold level (`foldLevel`,
+vim's `foldlevel`) is its own, but only `zm`/`zr`/`zM`/`zR` read or
+apply it, writing it into the shared `collapsed` (`applyFoldLevel`), so
+other windows on the same entries follow as for any other fold.
 
 Two invariants follow. **Every `Update` ends with `syncWindows`**, which
 swaps each inactive window in (`withWindow`), rebuilds its rows and puts

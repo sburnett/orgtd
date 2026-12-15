@@ -171,6 +171,10 @@ func buildNormalKeys() *keymap {
 	km.bind(do((*Model).foldClose), "z c")
 	km.bind(do((*Model).foldCloseAll), "z C")
 	km.bind(do((*Model).foldToggleAll), "z A")
+	km.bind(do((*Model).foldMore), "z m")
+	km.bind(do((*Model).foldLess), "z r")
+	km.bind(do((*Model).foldCloseEverything), "z M")
+	km.bind(do((*Model).foldOpenEverything), "z R")
 
 	// Editing a single entry.
 	km.bind(func(m *Model) tea.Cmd { return m.startEdit() }, "i")

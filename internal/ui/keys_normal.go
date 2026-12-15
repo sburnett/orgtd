@@ -51,10 +51,11 @@ func (m Model) updateNormalMode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.ensureVisible()
 		return m, nil
 	}
-	// The fold commands take a count too ("2zc"): the "z" itself and the
-	// key completing it keep it pending; a fold action then consumes it.
+	// The fold commands take a count too ("2zc", "3zr"): the "z" itself
+	// and the key completing it keep it pending; a fold action then
+	// consumes it.
 	keepCount := key == "\"" || key == "d" || key == "y" || key == "Y" || key == "p" || key == "P" || key == "r" || key == "R" || key == "z" || key == "tab"
-	if chord == "z" && strings.Contains("aoc", key) {
+	if chord == "z" && strings.Contains("aocmr", key) {
 		keepCount = true
 	}
 	if !keepCount {

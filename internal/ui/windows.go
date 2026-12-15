@@ -44,6 +44,15 @@ type window struct {
 	jumpList []jumpEntry
 	jumpPos  int
 
+	// foldLevel is the window's fold level, as vim's 'foldlevel': entries
+	// nested deeper than it are folded by zm/zr/zM/zR (see
+	// applyFoldLevel). Only those commands set or apply it — zo/zc and
+	// the rest fold single entries without touching it, as in vim.
+	// foldLevelSet is false until the first of them, and the level then
+	// counts as every fold open (see currentFoldLevel).
+	foldLevel    int
+	foldLevelSet bool
+
 	// builtWidth is the width rows was last built for (see buildRows), so
 	// syncWindows can tell when a static view's rows need rebuilding.
 	builtWidth int
