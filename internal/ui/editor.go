@@ -206,7 +206,7 @@ func (m Model) scratchDir() string {
 }
 
 // scratchFilePath returns a path for a new editor buffer under
-// scratchDir, in a dated subdirectory (scratch/2026/10/02) and named
+// scratchDir, in a dated subdirectory (.scratch/2026/10/02) and named
 // after the current time down to the nanosecond (so two buffers opened
 // in the same second never collide)
 // rather than randomly — so a buffer is easy to find by when it was

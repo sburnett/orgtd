@@ -71,7 +71,7 @@ type Config struct {
 	// ScratchDir is where editor buffers are written and kept (see
 	// internal/ui's scratchFilePath). A leading "~" is expanded, and a
 	// relative path is relative to OrgDir. Empty falls back to the
-	// built-in default, "scratch", i.e. a subdirectory of OrgDir.
+	// built-in default, ".scratch", i.e. a hidden subdirectory of OrgDir.
 	ScratchDir string `toml:"scratch_dir"`
 
 	// HideClosedAfter is how long after a DONE/CANCELLED headline's
@@ -722,7 +722,7 @@ func Default() Config {
 		InboxFile:          "inbox.org",
 		CalendarFile:       ".calendar.org",
 		MeetingTagsFile:    ".meeting-tags.org",
-		ScratchDir:         "scratch",
+		ScratchDir:         ".scratch",
 		HideClosedAfter:    Duration(5 * time.Minute),
 		MainBranch:         "main",
 		Keywords:           DefaultKeywords(),

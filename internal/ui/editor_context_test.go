@@ -293,7 +293,7 @@ func TestScratchDirResolution(t *testing.T) {
 	absolute := t.TempDir()
 
 	cases := []struct{ setting, want string }{
-		{"", filepath.Join(ws.Dir, "scratch")}, // New's default
+		{"", filepath.Join(ws.Dir, ".scratch")}, // New's default
 		{"buffers", filepath.Join(ws.Dir, "buffers")},
 		{"../buffers", filepath.Join(filepath.Dir(ws.Dir), "buffers")},
 		{absolute, absolute},
@@ -323,7 +323,7 @@ func TestLaunchEditorWritesToConfiguredScratchDirOutsideOrgDir(t *testing.T) {
 	if got, _ := filepath.Glob(filepath.Join(m.cfg.ScratchDir, "*", "*", "*", "*.org")); len(got) != 1 {
 		t.Errorf("buffers in the configured scratch dir = %v, want exactly one", got)
 	}
-	if got, _ := filepath.Glob(filepath.Join(ws.Dir, "scratch")); len(got) != 0 {
+	if got, _ := filepath.Glob(filepath.Join(ws.Dir, ".scratch")); len(got) != 0 {
 		t.Errorf("a scratch directory appeared inside the org dir anyway: %v", got)
 	}
 }
@@ -333,7 +333,7 @@ func TestConfigViewShowsScratchDir(t *testing.T) {
 	m := New(ws)
 	m.switchToView(configView)
 
-	want := "Scratch directory: " + filepath.Join(ws.Dir, "scratch")
+	want := "Scratch directory: " + filepath.Join(ws.Dir, ".scratch")
 	for _, r := range m.rows {
 		if stripANSI(r.text) == want {
 			return
@@ -347,7 +347,7 @@ func TestLaunchEditorTempFileHasContextTrailerThatDoesNotLeak(t *testing.T) {
 	m := New(ws)
 	m.cursor = findRow(t, m, "Call the vet about Fido's checkup")
 
-	scratchGlob := filepath.Join(ws.Dir, "scratch", "*", "*", "*", "*.org")
+	scratchGlob := filepath.Join(ws.Dir, ".scratch", "*", "*", "*", "*.org")
 	before, _ := filepath.Glob(scratchGlob)
 
 	_, cmd := sendKeyCmd(m, "ctrl+g")

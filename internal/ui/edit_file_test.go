@@ -333,7 +333,7 @@ func TestEditLoadsAFileCreatedOutsideOrgtd(t *testing.T) {
 }
 
 func TestEditRejectsPathsOutsideTheScannedFolders(t *testing.T) {
-	for _, arg := range []string{"", "scratch/x", "../x", "/etc/x", "~/x", ".git/x", ".git", `a\b`, ".#lock"} {
+	for _, arg := range []string{"", ".scratch/x", "../x", "/etc/x", "~/x", ".git/x", ".git", `a\b`, ".#lock"} {
 		m := editFixture(t)
 		n, view := len(m.ws.Files), m.view
 		m = runEdit(m, "e "+arg)

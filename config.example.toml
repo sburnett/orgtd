@@ -75,7 +75,7 @@
 # Directory every $EDITOR buffer is written to and kept in, as a failsafe.
 # "~" is expanded, and a relative path is relative to org_dir. Set it to
 # somewhere outside org_dir to keep buffers out of your VCS. Default:
-# scratch (i.e. inside org_dir).
+# .scratch (i.e. hidden inside org_dir).
 # scratch_dir = "~/.local/state/orgtd/scratch"
 
 # How long after an item's CLOSED timestamp it's hidden from the outline

@@ -60,7 +60,7 @@ func caretStyleSGR() string  { return ansiEscapeRe.FindString((Model{}).caretSty
 
 // loadFixture loads a workspace over a scratch copy of testdata/minimal,
 // so that no test — including one that only opens `$EDITOR` (which now
-// writes a scratch/ file under the org dir itself; see
+// writes a .scratch/ file under the org dir itself; see
 // Model.scratchFilePath) or runs `:w` — ever touches the checked-in
 // fixtures.
 func loadFixture(t *testing.T) *workspace.Workspace {

@@ -47,7 +47,7 @@ orgtd --dir ~/org
 | `--calendar-file` | `calendar_file` | `.calendar.org` | Base name of the file (e.g. the one `:sync-calendar` writes) excluded from the folder views and shown instead, grouped by day, in the `:calendar` view. A dotfile by default, so it's hidden from other tools' listings too |
 | `--meeting-tags-file` | `meeting_tags_file` | `.meeting-tags.org` | Base name of the file holding durable meeting tags (see Tag-based meeting links, below) — excluded from the folder views and shown instead, as an editable outline of its own, in the `:meeting-tags` view |
 | `--outline-ignore-files` | `outline_ignore_files` | *(none)* | Files orgtd never loads, so their entries appear nowhere — globs (`*`, `?`, as in a shell) matched against each file's base name, in `--dir` and every folder under it alike, e.g. `archive*.org`; comma-separated on the flag, a TOML array in the config file. `:edit` refuses them too. A malformed glob stops orgtd at startup |
-| `--scratch-dir` | `scratch_dir` | `scratch` | Directory every `$EDITOR` buffer is written to and kept in (see Editing, below). A leading `~` is expanded, and a relative path is relative to `--dir`, so it can live outside the org directory, e.g. `~/.local/state/orgtd/scratch`. Created when first needed |
+| `--scratch-dir` | `scratch_dir` | `.scratch` | Directory every `$EDITOR` buffer is written to and kept in (see Editing, below). A leading `~` is expanded, and a relative path is relative to `--dir`, so it can live outside the org directory, e.g. `~/.local/state/orgtd/scratch`. Created when first needed |
 | `--hide-closed-after` | `hide_closed_after` | `5m` | How long after an item's `CLOSED` timestamp it's hidden from the file and folder views (and its whole subtree with it), as a duration: `5m`, `1h30m`, `24h`. `:toggleclosed` shows everything again, and toggles back |
 | `--main-branch` | `main_branch` | `main` | The git branch every save commits to. `--dir` must be the root of a git repository with this branch checked out — see Saving and git, below |
 | `--merge-tool` | `merge_tool` | *(same as `editor`)* | Command `:resolve` runs on files a save couldn't merge, with their paths appended — see Conflicts, below |
@@ -265,7 +265,7 @@ inbox_file = "inbox.org"
 calendar_file = ".calendar.org"
 meeting_tags_file = ".meeting-tags.org"
 outline_ignore_files = ["archive*.org", "old.org"]
-scratch_dir = "scratch"    # "~" is expanded; relative to org_dir
+scratch_dir = ".scratch"   # "~" is expanded; relative to org_dir
 hide_closed_after = "5m"  # a duration: "5m", "1h30m", "24h"
 debug = false
 
@@ -1144,9 +1144,9 @@ links when you leave insert mode, the same as after `$EDITOR` (see
 `--url-formatter`).
 
 Every `$EDITOR` session above (`ctrl-g`, in either mode) writes its
-buffer to a file under `scratch_dir` (by default, a `scratch/` directory
+buffer to a file under `scratch_dir` (by default, a hidden `.scratch/` directory
 inside `--dir`), in a
-dated subdirectory per day (e.g. `scratch/2026/10/02/`) and named after
+dated subdirectory per day (e.g. `.scratch/2026/10/02/`) and named after
 the moment the session started, down to the nanosecond (so two sessions
 started in the same second never collide) rather than a random name.
 Unlike a plain temp file, it's never deleted — once written, it stays
