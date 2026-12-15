@@ -81,18 +81,75 @@ func TestEditFolderShowsTheFilesDirectlyInIt(t *testing.T) {
 func TestEditFileShowsJustThatFile(t *testing.T) {
 	ws, _, _ := folderFixture()
 	m := runEdit(New(ws), "e reference/deeper/x")
-	if got, want := strings.Join(rowTitles(m), "|"), "file:reference/deeper/x.org|Deeper"; got != want {
+	// No header row: the status line names the file.
+	if got, want := strings.Join(rowTitles(m), "|"), "Deeper"; got != want {
 		t.Errorf("rows = %q, want %q", got, want)
 	}
 	// A dotfile opened by name shows, though no folder view lists it.
 	m = runEdit(m, "e .stray")
-	if got, want := strings.Join(rowTitles(m), "|"), "file:.stray.org|Hidden"; got != want {
+	if got, want := strings.Join(rowTitles(m), "|"), "Hidden"; got != want {
 		t.Errorf("rows = %q, want %q", got, want)
 	}
 	// The calendar file opens its own view.
 	m = runEdit(m, "e .calendar.org")
 	if m.view != calendarView {
 		t.Errorf("view = %d, want calendarView", m.view)
+	}
+}
+
+// indentOf is how many columns of r's rendering come before its title.
+func indentOf(t *testing.T, m Model, title string) int {
+	t.Helper()
+	line := stripANSI(m.renderRow(m.rows[findRow(t, m, title)]))
+	return strings.Index(line, title)
+}
+
+func TestSingleFileViewIsOneLevelFurtherLeft(t *testing.T) {
+	child := &org.Headline{Level: 2, Title: "Child"}
+	top := &org.Headline{Level: 1, Title: "Top", Children: []*org.Headline{child}, Body: []string{"top body"}}
+	child.Parent = top
+	ws := &workspace.Workspace{Dir: "d", Files: []*org.File{{Path: filepath.Join("d", "a.org"), Headlines: []*org.Headline{top}}}}
+
+	folder := runEdit(New(ws), "e .")
+	file := runEdit(New(ws), "e a")
+	if !file.headerless || folder.headerless {
+		t.Fatalf("headerless: file view %v, folder view %v", file.headerless, folder.headerless)
+	}
+	for _, title := range []string{"Top", "Child"} {
+		if f, d := indentOf(t, file, title), indentOf(t, folder, title); f != d-2 {
+			t.Errorf("%s starts at column %d in the file view, %d in the folder view; want 2 further left", title, f, d)
+		}
+	}
+	body := func(m Model) int {
+		for _, r := range m.rows {
+			if r.kind == rowBody {
+				line := stripANSI(m.renderRow(r))
+				return strings.Index(line, "top body")
+			}
+		}
+		t.Fatal("no body row")
+		return 0
+	}
+	if f, d := body(file), body(folder); f != d-2 {
+		t.Errorf("body starts at column %d in the file view, %d in the folder view; want 2 further left", f, d)
+	}
+
+	// Switching back to a folder view restores the usual indentation.
+	file = runEdit(file, "e .")
+	if file.headerless || indentOf(t, file, "Top") != indentOf(t, folder, "Top") {
+		t.Errorf("after :e .: headerless %v", file.headerless)
+	}
+}
+
+func TestSingleFileViewKeepsTheHeaderOfAFileWithNothingShown(t *testing.T) {
+	m := runEdit(editFixture(t), "e notes")
+	if len(m.rows) != 1 || m.rows[0].kind != rowFile || m.headerless {
+		t.Fatalf("rows %v headerless %v, want just notes.org's header", rowTitles(m), m.headerless)
+	}
+	m = sendKey(m, "o")
+	m = commitTentative(t, m, nil, "First\n")
+	if got := strings.Join(rowTitles(m), "|"); got != "First" || !m.headerless {
+		t.Errorf("after o: rows %q headerless %v, want just the entry", got, m.headerless)
 	}
 }
 
@@ -296,7 +353,7 @@ func TestReloadOfUnwrittenNewFileDiscardsItsEdits(t *testing.T) {
 	}
 }
 
-func TestEditOnAnExistingFileShowsItWithTheCursorOnItsHeader(t *testing.T) {
+func TestEditOnAnExistingFileShowsItWithTheCursorOnItsFirstEntry(t *testing.T) {
 	m := editFixture(t)
 	n := len(m.ws.Files)
 	m = runEdit(m, "edit projects.org")
@@ -306,8 +363,12 @@ func TestEditOnAnExistingFileShowsItWithTheCursorOnItsHeader(t *testing.T) {
 	if m.view != pathView || m.scope != "projects.org" {
 		t.Errorf("view = %d scope %q, want projects.org", m.view, m.scope)
 	}
-	if r := m.rows[m.cursor]; r.kind != rowFile || filepath.Base(r.file.Path) != "projects.org" {
-		t.Errorf("cursor row = %+v, want projects.org's header", r)
+	f := m.loadedFile(filepath.Join(m.ws.Dir, "projects.org"))
+	if m.cursor != 0 || m.currentHeadline() != f.Headlines[0] {
+		t.Errorf("cursor %d on %v, want the first entry", m.cursor, m.currentHeadline())
+	}
+	if line := m.normalStatusLine(); !strings.Contains(line, " projects.org ") {
+		t.Errorf("status line = %q, want the file named", line)
 	}
 	if m.message != "" {
 		t.Errorf("message = %q, want none", m.message)

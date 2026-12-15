@@ -328,6 +328,9 @@ relative to the org directory, kept per window in `window.scope` and per
 jump-list entry, `"."` for the directory itself. A scope that's a file
 shows that file; one that's a folder shows the files directly in it,
 minus dotfiles and the special files (`scopeShows`, `hiddenInFolder`).
+A single file is shown without its header row whenever it has an entry
+to show (`window.headerless`), and `indentGuides` and body-line wrapping
+then draw every level one step further left (`indentShift`).
 Folders carry no meaning beyond that — every file is an ordinary task
 file to the agenda, `:tags` and the rest. Whatever has to bring an entry
 on screen when the current view may not list it (Enter from the agenda,

@@ -27,6 +27,7 @@ func (m *Model) buildRows() {
 	m.rowsGen++
 	m.builtGen, m.builtAt = m.rowsGen, m.minute()
 	m.search = &searchCache{}
+	m.headerless = false // appendPathRows sets it again, if it applies
 	m.spec().build(m, &m.rows, false)
 	if m.cursor >= len(m.rows) {
 		m.cursor = len(m.rows) - 1
@@ -153,7 +154,7 @@ func (m *Model) hiddenAsStaleDone(h *org.Headline) bool {
 func (m *Model) appendBodyLines(dst *[]row, h *org.Headline) {
 	// A body line is drawn after a fixed 5-column gutter, one indent
 	// step per level (2 columns), and the fold column plus its space.
-	avail := m.listWidth() - (5 + 2*(h.Level+1) + 2)
+	avail := m.listWidth() - (5 + 2*(h.Level+1-m.indentShift()) + 2)
 	owner := len(*dst) - 1 // h's own row, just before its body rows
 	idx := 0
 	if owner >= 0 && (*dst)[owner].headline == h {

@@ -501,8 +501,12 @@ func (m Model) guideScope() *org.Headline {
 // The guide for scope (see guideScope) is drawn brighter. Levels are
 // 1-based, so level L has L-1 ancestors whose arrows are at columns
 // 2*k; the rest of the indent is blank.
+//
+// In a single-file view every level sits one step further left (see
+// indentShift).
 func (m Model) indentGuides(innermost *org.Headline, level int, scope *org.Headline, bg lipgloss.TerminalColor) string {
-	cols := make([]string, level*2)
+	shift := m.indentShift()
+	cols := make([]string, max(level-shift, 0)*2)
 	for i := range cols {
 		cols[i] = " "
 	}
@@ -510,8 +514,8 @@ func (m Model) indentGuides(innermost *org.Headline, level int, scope *org.Headl
 	bright := lipgloss.NewStyle().Foreground(lipgloss.Color(defaultGuideScopeColor)).Background(bg)
 	styled := make(map[int]lipgloss.Style)
 	for a := innermost; a != nil; a = a.Parent {
-		col := a.Level * 2
-		if col >= len(cols) {
+		col := (a.Level - shift) * 2
+		if col < 0 || col >= len(cols) {
 			continue
 		}
 		cols[col] = "│"

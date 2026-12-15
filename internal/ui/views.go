@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/sburnett/orgtd/internal/org"
@@ -196,7 +197,19 @@ func (m *Model) openView(k viewKind) {
 // scope shows (see scopeShows), in path order, a file header row and
 // then its foldable headlines. Used by pathView, and by search's fully
 // expanded copy of it (ignoreFold).
+//
+// A single file shows without its header row, since the status line
+// already names it, and with every entry one level further left (see
+// indentShift) — unless none of its entries is visible (a new, empty
+// file, say), when the header row is all there is to put the cursor on,
+// for o/O to add the first entry.
 func (m *Model) appendPathRows(dst *[]row, ignoreFold bool) {
+	if f := m.scopeFile(); f != nil && slices.ContainsFunc(f.Headlines, func(h *org.Headline) bool { return !m.hiddenAsStaleDone(h) }) {
+		m.headerless = true
+		m.appendHeadlines(dst, f.Headlines, ignoreFold)
+		return
+	}
+	m.headerless = false
 	for _, f := range m.ws.Files {
 		if !m.scopeShows(m.scope, f) {
 			continue
@@ -204,6 +217,26 @@ func (m *Model) appendPathRows(dst *[]row, ignoreFold bool) {
 		*dst = append(*dst, row{kind: rowFile, file: f})
 		m.appendHeadlines(dst, f.Headlines, ignoreFold)
 	}
+}
+
+// scopeFile returns the file pathView's scope names, or nil if it names
+// a folder (or the view isn't pathView).
+func (m *Model) scopeFile() *org.File {
+	scope := path.Clean(m.scope)
+	if m.view != pathView || scope == "." {
+		return nil
+	}
+	return m.loadedFile(filepath.Join(m.ws.Dir, filepath.FromSlash(scope)))
+}
+
+// indentShift is how many levels every outline row's indentation is
+// reduced by: one in a single-file view, which has no file header row
+// for top-level entries to sit under (see appendPathRows), else none.
+func (m Model) indentShift() int {
+	if m.headerless {
+		return 1
+	}
+	return 0
 }
 
 // isSpecialFile reports whether f is the calendar file or the

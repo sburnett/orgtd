@@ -26,7 +26,11 @@ type window struct {
 	// itself. Kept while other views are showing, so switching back
 	// returns to it.
 	scope string
-	rows  []row
+	// headerless is whether rows, as last built, are pathView showing a
+	// single file without its header row, every entry one level further
+	// left than usual (see appendPathRows and indentShift).
+	headerless bool
+	rows       []row
 
 	cursor int
 	offset int // index of the first visible row (for scrolling)
