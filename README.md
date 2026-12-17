@@ -983,12 +983,13 @@ parent before the file name.
 | `gC` | Capture: append a new entry to the end of the inbox file and start typing it in insert mode, as `o` does, regardless of the current cursor position or view (same as `:capture`). From a view that doesn't list it (the agenda, say), it first switches to the inbox's folder, on the new entry at the end of the inbox, so it's typed in place there like any other; once you leave insert mode the cursor stays on it, ready for further edits right away (`ctrl-o` jumps back to where you were). Cancelling — leaving insert mode with no title typed — returns to the view you started from. Deliberately doesn't guess at a calendar meeting to attach, even one in progress at the moment of capture — see `gM` below, the interactive way to do that |
 | `gM` | Edit the entry's meetings, in insert mode (see Meetings, under Insert mode, below): the caret lands on the empty slot at the end of the entry's meetings line — added for the occasion if it has none — with a `Meetings:` list below (type to filter by title or attendee tag — e.g. "alice" matches a meeting tagged `@alice`, same tags `:sync-calendar` stamps on for Tag-based meeting links, below — ↑/↓ to browse, Enter to pick) of every distinct meeting `:sync-calendar` currently has synced at least one instance of — a recurring series (deduped by series) or a one-off event alike — and toggle it on or off the current entry's `GCAL_RECURRING_EVENT_IDS`/`GCAL_RECURRING_EVENT_LINKS` (recurring) or `GCAL_EVENT_IDS`/`GCAL_EVENT_LINKS` (one-off) properties (the `..._LINKS` one is a title/link snapshot, used by the info buffer's "Meeting" section — see above — to keep showing the meeting's name and link even after it drops off the calendar entirely; see the agenda's Meetings section, also above, for what the IDs are for). Picking a meeting already attached detaches it instead of adding a duplicate. As with `gt`'s tags, picking one leaves you on the slot to pick more, the one just picked still highlighted and marked `(attached)` or not; `Esc` applies them all, as one undo step. A no-op (with a status message) if `:sync-calendar` hasn't synced anything at all — there's nothing to offer. A linked entry (attached via `gM`, or tag-matched — see Tag-based meeting links, above) shows a `▣` in its own gutter column (alongside any mark, lock, or dirty marker), so whether it's linked to a meeting is visible at a glance, in every view, without opening it |
 | `gX` | `gC` immediately followed by `gM`: capture as usual, and once you leave insert mode, you're straight back in it on the just-captured entry's meetings line, as `gM` leaves you — for capturing something during a meeting and attaching that meeting in one motion. Cancelling the capture (no title typed) never gets that far; if nothing's synced yet, the capture still commits, just without the meeting step (same no-op message as a bare `gM`) |
+| `gS` | Add a property to the current entry, in insert mode (see Properties, under Insert mode, below): a new line at the end of its property drawer — and the drawer, if it has none — with the caret on its name, `:▌:`. Type the name, `Tab` to complete it against every property name used anywhere in the workspace (other than ones the entry already has), then `Enter` for its value and `Esc` when done. Left without a name, nothing's added |
 | `gt` | Edit the current entry's tags, in insert mode (see Tags, under Insert mode, below), with the caret on a new, empty tag after the existing ones — type it, `Tab` to complete it against every tag used anywhere in the workspace, `Enter` for another, `Esc` when done. A tag matching one on a synced calendar event automatically links the two — see Tag-based meeting links, above. On a synced calendar event's own row (in `:calendar`, or nested in `:meeting-tags`), `gt` instead prompts for one tag and toggles it in `meeting_tags_file`, so it survives `:sync-calendar` (see Tag-based meeting links, above) — typing one already recorded removes it, `Tab` completes, and Enter with nothing typed, or `Esc`, cancels; `"recurring"` is refused there as a reserved name |
 | `u` / `ctrl-r` | Undo / redo (single global stack for the session). Opening a new file with `:edit` is a step too (see Command mode, below) |
 
 ### Insert mode
 
-`i`/`I`/`A`, `o`/`O`, `gC`/`gX` and `:capture` all edit an entry's text
+`i`/`I`/`A`, `o`/`O`, `gC`/`gX`, `gS` and `:capture` all edit an entry's text
 inside orgtd, vim-style: the entry's rows in the outline turn into its
 raw text (the same bullet-free text `ctrl-g` hands to `$EDITOR`), with a
 caret, and `-- INSERT --` shows on the command line. Everything typed
@@ -1021,11 +1022,15 @@ round at either end:
    label is added where `gd` adds one, with its date field open — type
    a date and `Tab` (or `Enter`) to keep it, or `Tab` past it with
    nothing typed to take the label back out
-5. the slot at the end of the meetings line (see Meetings, below),
+5. each property's value, in the order of the property drawer (see
+   Properties, below), and the slot at the end of the meetings line
+   (see Meetings, below) where it falls among them — or, after them,
    added as `gM` adds it, if the entry has none and `:sync-calendar`
    has synced something to attach; tabbing past it with nothing
    attached takes it out again
-6. the start of the body, past the planning line and properties — on a
+6. the name of a new property, added as `gS` adds it; tabbing past it
+   with no name typed takes it out again
+7. the start of the body, past the planning line and properties — on a
    new, empty line if there's no body yet, which is dropped again if
    nothing's typed on it
 
@@ -1114,6 +1119,34 @@ When the caret leaves the tags (or insert mode ends), they're written
 back: empty ones dropped, and any that repeat an earlier one. Elsewhere
 on the first line, the caret stops at the end of the title, and
 `Delete` or `ctrl-k` there leave the tags alone.
+
+#### Properties
+
+`gS`, or `Tab` reaching the new-property stop (see Fields, above), adds
+a line to the end of the entry's property drawer — adding the drawer
+too, if it has none — with the caret on the property's name, between
+its colons: `:▌:`. A `Properties:` list below shows every property name
+used anywhere in the workspace that what's typed could be, ignoring
+case, other than names the entry already has and the meeting
+properties (see Meetings, below). As with the tags, `↑`/`↓` choose one
+of them, shown in place of the name typed, and any other key takes it.
+
+| Key, on the name | Action |
+|---|---|
+| Letters, digits, punctuation | Add to the name. Spaces and `:` can't be part of one |
+| `Tab` | Complete the name to the workspace name it starts, or as far as several share, staying on it if they share no more. With nothing to complete, on to the value — or, with no name typed, on to the next field, the line taken out again |
+| `Enter`, `:`, `Space`, `→` | On to the value |
+| `↑`/`↓` | Choose the name above / below in the `Properties:` list |
+| `Backspace` | Delete the name's last character |
+| `ctrl-w`/`ctrl-u`/`alt-Backspace` | Empty the name |
+| `Shift-Tab` | On to the previous field — the line taken out again, if there's no name |
+| `Esc` | Keep the property, with an empty value, and end insert mode — or, with no name, take the line back out first |
+
+Once the caret's on the value, the line is ordinary text. A name the
+entry already has can still be typed out in full, adding a second
+property of that name — it just isn't offered. The file keeps both, as
+typed, but orgtd holds one value per name, so editing the entry again
+(`i`, `ctrl-g`, ...) keeps only the last.
 
 #### Meetings
 

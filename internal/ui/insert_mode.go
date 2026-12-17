@@ -69,6 +69,10 @@ type insertSession struct {
 	// meet is the meetings line standing in for the entry's meeting
 	// properties, if it has any (see insert_meetings.go).
 	meet *meetingsEdit
+
+	// propKey is the new property whose name is being typed, if one is
+	// (see insert_properties.go).
+	propKey *propKeyEdit
 }
 
 // caretStart is where insert mode puts the caret on entering it.
@@ -186,6 +190,9 @@ func (m Model) updateInsertMode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.ins.date != nil {
 		return m.dateKey(msg)
+	}
+	if m.ins.propKey != nil {
+		return m.propertyKeyKey(msg)
 	}
 	switch msg.Type {
 	case tea.KeyEsc, tea.KeyCtrlC:
@@ -397,7 +404,8 @@ func (m Model) insertLead(r row, bg lipgloss.TerminalColor) (lead, blank string)
 // blank, what every later one does, and padded out with bg. The caret is
 // drawn on the character it sits on, or past the end of its line — or,
 // on a timestamp, over all of it; in the tag area, over the tag (see
-// tagsDisplay); on the keyword slot, over the whole keyword, or as a blank cell before
+// tagsDisplay); on a new property's name, over the name (see
+// propertyKeyDisplay); on the keyword slot, over the whole keyword, or as a blank cell before
 // the title if there's none; caret is the index of the screen line
 // holding it.
 func (m Model) insertEditorLines(lead, blank string, bg lipgloss.TerminalColor) (lines []string, caret int) {
@@ -423,6 +431,9 @@ func (m Model) insertEditorLines(lead, blank string, bg lipgloss.TerminalColor) 
 		}
 		if line == meetingsLine && m.ins.meet != nil {
 			rs, c0, c1 = m.meetingsDisplay()
+		}
+		if k := m.ins.propKey; k != nil && i == k.row {
+			rs, c0, c1 = m.propertyKeyDisplay()
 		}
 		p0, p1, previewStyle := -1, -1, lipgloss.NewStyle()
 		if d := m.ins.date; d != nil && i == d.row {

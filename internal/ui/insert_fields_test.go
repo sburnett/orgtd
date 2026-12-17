@@ -19,6 +19,8 @@ func insertWhere(m Model) string {
 	switch {
 	case m.ins.date != nil && m.ins.date.label != nil:
 		return "new deadline"
+	case m.ins.propKey != nil:
+		return "new property"
 	case m.ins.onKeyword:
 		return "keyword"
 	case m.ins.inTags:
@@ -35,6 +37,9 @@ func TestTabCyclesThroughTheFields(t *testing.T) {
 	want := []string{
 		"tags",
 		"new deadline",
+		"line 2: 1f2a3b4c-0002",
+		"line 3: [2026-09-05 Sat 16:44]",
+		"new property",
 		"line 5: Came up in the API versioning discussion.",
 		"keyword",
 		"line 0: Read the RFC linked in yesterday's design review",
@@ -50,6 +55,9 @@ func TestTabCyclesThroughTheFields(t *testing.T) {
 		"line 0: Read the RFC linked in yesterday's design review",
 		"keyword",
 		"line 5: Came up in the API versioning discussion.",
+		"new property",
+		"line 3: [2026-09-05 Sat 16:44]",
+		"line 2: 1f2a3b4c-0002",
 		"new deadline",
 		"tags",
 	}
@@ -68,13 +76,23 @@ func TestShiftTabFromInsideAFieldGoesToThePreviousOne(t *testing.T) {
 	if got := insertWhere(m); got != "keyword" {
 		t.Errorf("Shift-Tab from the title's end: caret at %q, want keyword", got)
 	}
-	// From a property line — no field — back to the field before it.
+	// From the drawer's first line — no field — back to the field
+	// before it.
 	m = sendKey(m, "tab")
-	m = press(m, tea.KeyDown)
 	m = press(m, tea.KeyDown)
 	m = press(m, tea.KeyShiftTab)
 	if got := insertWhere(m); got != "tags" {
-		t.Errorf("Shift-Tab from a property: caret at %q, want tags", got)
+		t.Errorf("Shift-Tab from :PROPERTIES:: caret at %q, want tags", got)
+	}
+	// From inside a property's value, back to its start.
+	m = insertAt(t, New(loadFixture(t)), "Read the RFC linked in yesterday's design review")
+	m = sendKey(m, "tab") // tags
+	m = sendKey(m, "tab") // new deadline
+	m = sendKey(m, "tab") // ID
+	m = press(m, tea.KeyEnd)
+	m = press(m, tea.KeyShiftTab)
+	if got := insertWhere(m); got != "line 2: 1f2a3b4c-0002" {
+		t.Errorf("Shift-Tab from a property's end: caret at %q, want its value", got)
 	}
 }
 
@@ -90,8 +108,17 @@ func TestTabStopsAtPlanningDatesAndMeetings(t *testing.T) {
 		t.Errorf("caret not on the timestamp")
 	}
 	m = sendKey(m, "tab")
+	if got := insertWhere(m); got != "line 3: 1f2a3b4c-0003" {
+		t.Fatalf("caret at %q, want the ID property's value", got)
+	}
+	m = sendKey(m, "tab") // CAPTURED_AT
+	m = sendKey(m, "tab")
 	if got := insertWhere(m); got != "meetings" || m.ins.meet.idx != len(m.ins.meet.refs) {
 		t.Fatalf("caret at %q, want the meetings line's slot", got)
+	}
+	m = sendKey(m, "tab")
+	if got := insertWhere(m); got != "new property" {
+		t.Fatalf("caret at %q, want the new property's name", got)
 	}
 	m = sendKey(m, "tab")
 	if b := m.ins.buf; b.row != len(b.lines)-1 || b.lines[b.row] != "" {
@@ -115,8 +142,8 @@ func TestTabChangesADateAndMovesOn(t *testing.T) {
 	m = sendKey(m, "enter")
 	m = typeKeys(m, "2026-12-25")
 	m = sendKey(m, "tab")
-	if m.ins.date != nil || insertWhere(m) != "meetings" {
-		t.Fatalf("Tab in the date field: caret at %q, field open %v; want the date set, on to the meetings", insertWhere(m), m.ins.date != nil)
+	if m.ins.date != nil || insertWhere(m) != "line 3: 1f2a3b4c-0003" {
+		t.Fatalf("Tab in the date field: caret at %q, field open %v; want the date set, on to the first property", insertWhere(m), m.ins.date != nil)
 	}
 	if !strings.HasPrefix(m.ins.buf.lines[1], "DEADLINE: <2026-12-25") {
 		t.Errorf("planning line %q, want the new deadline", m.ins.buf.lines[1])
@@ -131,13 +158,14 @@ func TestTabAddsAMeetingsLineAndDropsItUnused(t *testing.T) {
 	m, _ := meetingsModel(t)
 	m = sendKey(m, "i")
 	before := m.ins.buf.String()
-	m = sendKey(m, "tab") // tags
-	m = sendKey(m, "tab") // new deadline
-	m = sendKey(m, "tab")
+	for i := 0; i < 6 && insertWhere(m) != "meetings"; i++ {
+		m = sendKey(m, "tab")
+	}
 	if got := insertWhere(m); got != "meetings" {
 		t.Fatalf("caret at %q, want the meetings line, added", got)
 	}
-	m = sendKey(m, "tab")
+	m = sendKey(m, "tab") // the new property's slot
+	m = sendKey(m, "tab") // the body
 	if m.ins.meet != nil || strings.Contains(m.ins.buf.String(), meetingsLine) {
 		t.Fatalf("meetings line left behind with nothing on it:\n%s", m.ins.buf.String())
 	}
@@ -146,6 +174,7 @@ func TestTabAddsAMeetingsLineAndDropsItUnused(t *testing.T) {
 	}
 
 	// Attaching one keeps it.
+	m = press(m, tea.KeyShiftTab) // the new property's slot
 	m = press(m, tea.KeyShiftTab)
 	m = sendKey(m, "enter")
 	m = sendKey(m, "tab")
@@ -191,6 +220,10 @@ func TestTabDropsTheDrawerItAddedForMeetings(t *testing.T) {
 	if got := insertWhere(m); got != "meetings" || !strings.Contains(m.ins.buf.String(), ":PROPERTIES:") {
 		t.Fatalf("caret at %q, buffer:\n%s\nwant a meetings line in a new drawer", got, m.ins.buf.String())
 	}
+	m = sendKey(m, "tab") // the new property's slot, in a drawer of its own
+	if got := insertWhere(m); got != "new property" || !strings.Contains(m.ins.buf.String(), ":PROPERTIES:") {
+		t.Fatalf("caret at %q, buffer:\n%s\nwant a new property in a new drawer", got, m.ins.buf.String())
+	}
 	m = sendKey(m, "tab") // the body, on a new line
 	if got := strings.TrimRight(m.ins.buf.String(), "\n"); got != before {
 		t.Errorf("buffer after leaving the meetings = %q, want %q", got, before)
@@ -206,8 +239,8 @@ func TestTabAddsADeadline(t *testing.T) {
 	}
 	m = typeKeys(m, "2026-12-25")
 	m = sendKey(m, "tab")
-	if got := insertWhere(m); !strings.HasPrefix(got, "line 6: Came up") {
-		t.Fatalf("caret at %q, want on to the body", got)
+	if got := insertWhere(m); got != "line 3: 1f2a3b4c-0002" {
+		t.Fatalf("caret at %q, want on to the first property", got)
 	}
 	// It's a planning date now, an ordinary stop.
 	m = press(m, tea.KeyShiftTab)

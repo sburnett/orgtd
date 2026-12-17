@@ -159,6 +159,9 @@ func init() {
 				if m.ins.inTags {
 					return m.appendInfoSectionRendered(nil, "Tags:", m.insertTagLines())
 				}
+				if m.ins.propKey != nil {
+					return m.appendInfoSectionRendered(nil, "Properties:", m.insertPropertyKeyLines())
+				}
 				if !m.ins.onKeyword {
 					return nil
 				}
@@ -177,6 +180,8 @@ func init() {
 					hint = "(meetings: type to filter, ↑/↓ to choose, Enter attaches or detaches; Esc: done)"
 				} else if e != nil && e.active {
 					hint = "(meeting: Backspace/Delete detaches it, ←/→ for the others; Esc: done)"
+				} else if m.ins.propKey != nil {
+					hint = "(property name: ↑/↓ to choose, Tab completes, Enter for its value, empty for none; Esc: done)"
 				} else if m.ins.inTags {
 					hint = "(tags: type to edit this one, ↑/↓ to choose, Enter for a new one, Tab completes or moves on; Esc: done)"
 				} else if _, ok := m.onTimestamp(); ok {

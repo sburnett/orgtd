@@ -11,10 +11,11 @@ import (
 // fields, in the order they appear in its text: the TODO keyword slot,
 // the start of the title, the new tag at the end of the tags, each
 // timestamp on the planning line — and the deadline, if it has none —
-// the meetings line's slot, and the start of the body — wrapping around
-// at either end. A field with nothing in it is still a stop where
-// something can be added there (the tags, the deadline, the meetings
-// line, the body): a "virtual" one, made when Tab reaches it. Tab in the
+// each property's value and the meetings line's slot, in drawer order,
+// the slot for a new property, and the start of the body — wrapping
+// around at either end. A field with nothing in it is still a stop
+// where something can be added there (the tags, the deadline, the
+// meetings line, a new property, the body): a "virtual" one, made when Tab reaches it. Tab in the
 // tags first completes the tag under the caret, if it can (see
 // tabCompletesTag).
 
@@ -28,6 +29,8 @@ const (
 	fieldPlanning
 	fieldNewDeadline
 	fieldMeetings
+	fieldProperty
+	fieldNewProperty
 	fieldBody
 )
 
@@ -100,14 +103,16 @@ func (m *Model) insertFields() []insertField {
 	}
 	fs = append(fs, planning...)
 	body := m.insertBodyRow()
-	switch {
-	case m.ins.meet != nil:
-		fs = append(fs, insertField{kind: fieldMeetings, row: m.meetingsRow()})
-	case len(m.meetingIndex().Candidates(m.now())) > 0:
+	// Each property, and the meetings line among them (see
+	// insert_properties.go).
+	fs = append(fs, m.propertyFields()...)
+	if m.ins.meet == nil && len(m.meetingIndex().Candidates(m.now())) > 0 {
 		// No line yet: Tab adds one, as "gM" does, just before the body.
 		fs = append(fs, insertField{kind: fieldMeetings, row: body, virtual: true})
 	}
-	return append(fs, insertField{kind: fieldBody, row: body})
+	return append(fs,
+		insertField{kind: fieldNewProperty, row: body, virtual: true},
+		insertField{kind: fieldBody, row: body})
 }
 
 // currentInsertField returns the index among fs of the last field
@@ -143,7 +148,7 @@ func (m *Model) currentInsertField(fs []insertField) (cur int, inside bool) {
 		inside = row == 0 && !m.ins.inTags && !m.ins.onKeyword
 	case fieldTags:
 		inside = m.ins.inTags
-	case fieldPlanning:
+	case fieldPlanning, fieldProperty:
 		inside = row == f.row && col == f.col
 	case fieldMeetings:
 		inside = m.ins.meet != nil && m.ins.meet.active
@@ -218,8 +223,10 @@ func (m *Model) enterInsertField(f insertField) {
 		b.row, b.col = 0, f.col
 	case fieldTags:
 		m.enterTags(true)
-	case fieldPlanning:
+	case fieldPlanning, fieldProperty:
 		b.row, b.col = f.row, f.col
+	case fieldNewProperty:
+		m.openNewProperty()
 	case fieldNewDeadline:
 		m.openNewDeadline()
 	case fieldMeetings:
