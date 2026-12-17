@@ -14,32 +14,63 @@ func (m *Model) takeCount() int {
 	return n
 }
 
-// toggleFold ("za"/Tab) is vim's za: on a closed fold it opens it (see
-// foldOpen), otherwise it closes (see foldClose). A count is passed through
-// to whichever of the two it picks.
+// An entry unfolds in two layers, like org-mode's cycling: first its
+// body and children, then its property drawer too (see propertiesShown),
+// which stays out of sight otherwise. Closing an entry closes both at
+// once, so it opens next time without its properties again.
+
+// toggleFold ("za"/Tab) is vim's za, with a second layer: on a closed
+// fold it opens it, on an open entry with properties to show it shows
+// them (see foldOpen), and otherwise it closes (see foldClose). A count
+// is passed through to whichever of the two it picks.
 func (m *Model) toggleFold() {
-	h := m.currentHeadline()
-	if h != nil && m.hasFoldableContent(h) && m.isFolded(h) {
+	if h := m.currentHeadline(); h != nil && m.canOpen(h) {
 		m.foldOpen()
 		return
 	}
 	m.foldClose()
 }
 
+// canOpen reports whether foldOpen has anything to open on h: a fold, or
+// properties not yet shown.
+func (m *Model) canOpen(h *org.Headline) bool {
+	if m.hasFoldableContent(h) && m.isFolded(h) {
+		return true
+	}
+	return m.showsProperties(h) && !m.propertiesShown(h)
+}
+
 // foldOpen ("zo") reveals the current headline's own children, one level.
 // With a count N, opens N levels: the headline and its descendants down to
-// N-1 levels below it.
+// N-1 levels below it. On an entry already open — or with nothing to fold
+// but properties — it shows its properties instead.
 func (m *Model) foldOpen() {
 	n := m.takeCount()
 	h := m.currentHeadline()
-	if h == nil || !m.hasFoldableContent(h) {
+	if h == nil {
 		return
 	}
-	openLevels(m.collapsed, h, n)
+	switch {
+	case m.hasFoldableContent(h) && m.isFolded(h):
+		openLevels(m.collapsed, h, n)
+	case m.showsProperties(h) && !m.propertiesShown(h):
+		m.propsShown[h] = true
+	default:
+		return
+	}
 	m.rebuildRows()
 }
 
-// foldClose ("zc") hides the current headline's own children, one level.
+// closeFold folds h, its properties with it.
+func (m *Model) closeFold(h *org.Headline) {
+	delete(m.propsShown, h)
+	if m.hasFoldableContent(h) {
+		m.collapsed[h] = true
+	}
+}
+
+// foldClose ("zc") hides the current headline's own children, one level,
+// and its properties.
 // Like vim, a headline with nothing open to close (already folded, or with
 // nothing to fold) closes its parent instead, moving the cursor there. A
 // count N repeats that N times, so it closes the headline and then walks
@@ -50,13 +81,13 @@ func (m *Model) foldClose() {
 		if h == nil {
 			return
 		}
-		if !m.hasFoldableContent(h) || m.isFolded(h) {
+		if !m.propertiesShown(h) && (!m.hasFoldableContent(h) || m.isFolded(h)) {
 			h = h.Parent
 			if h == nil {
 				return
 			}
 		}
-		m.collapsed[h] = true
+		m.closeFold(h)
 		m.rebuildRows()
 		m.cursorToHeadline(h)
 	}
@@ -98,7 +129,7 @@ func (m *Model) subtreeFoldTargets() []*org.Headline {
 	}
 	var targets []*org.Headline
 	for _, h := range candidates {
-		if h != nil && !m.hiddenAsStaleDone(h) && m.hasFoldableContent(h) {
+		if h != nil && !m.hiddenAsStaleDone(h) && (m.hasFoldableContent(h) || m.propertiesShown(h)) {
 			targets = append(targets, h)
 		}
 	}
@@ -106,7 +137,9 @@ func (m *Model) subtreeFoldTargets() []*org.Headline {
 }
 
 // setSubtreeFolds sets every subtree subtreeFoldTargets returns entirely
-// open or closed (see setCollapsedRecursive).
+// open or closed (see setCollapsedRecursive). Closing hides their
+// properties too; opening leaves them hidden, so a whole subtree opens
+// without every entry's drawer.
 func (m *Model) setSubtreeFolds(targets []*org.Headline, collapsed bool) {
 	m.pendingCount = 0
 	if len(targets) == 0 {
@@ -114,6 +147,9 @@ func (m *Model) setSubtreeFolds(targets []*org.Headline, collapsed bool) {
 	}
 	for _, h := range targets {
 		setCollapsedRecursive(m.collapsed, h, collapsed)
+		if collapsed {
+			org.Walk([]*org.Headline{h}, func(d *org.Headline) { delete(m.propsShown, d) })
+		}
 	}
 	m.rebuildRows()
 }
@@ -237,6 +273,9 @@ func (m *Model) applyFoldLevel(targets []foldTarget, level int) {
 	}
 	m.foldLevel, m.foldLevelSet = level, true
 	for _, t := range targets {
+		if t.depth > level {
+			delete(m.propsShown, t.h)
+		}
 		if m.hasFoldableContent(t.h) {
 			m.collapsed[t.h] = t.depth > level
 		} else {

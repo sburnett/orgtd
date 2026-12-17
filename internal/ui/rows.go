@@ -160,6 +160,9 @@ func (m *Model) appendBodyLines(dst *[]row, h *org.Headline) {
 	if owner >= 0 && (*dst)[owner].headline == h {
 		idx = m.appendEntryContinuations(dst, (*dst)[owner])
 	}
+	if m.propertiesShown(h) {
+		m.appendPropertyLines(dst, h, avail)
+	}
 	var lines []string
 	for _, line := range h.TrimmedBody() {
 		lines = append(lines, strings.TrimRight(line, " \t"))
@@ -178,6 +181,52 @@ func (m *Model) appendBodyLines(dst *[]row, h *org.Headline) {
 	// row rather than searching the displayed rows one by one.
 	if len(lines) > 0 && owner >= 0 && (*dst)[owner].headline == h && (*dst)[owner].kind != rowBody {
 		(*dst)[owner].bodySearch = strings.Join(lines, "\n")
+	}
+}
+
+// propertyGap is the space between a property's name and its value.
+const propertyGap = 2
+
+// showsProperties reports whether h has a property drawer to show, a
+// second layer of unfolding: when it has one, in a view that shows them
+// (see viewSpec.properties).
+func (m *Model) showsProperties(h *org.Headline) bool {
+	return m.spec().properties && len(h.PropertyOrder) > 0
+}
+
+// propertiesShown reports whether h's property drawer is shown: unfolded
+// a second time (see toggleFold), and not folded again since.
+func (m *Model) propertiesShown(h *org.Headline) bool {
+	return m.propsShown[h] && m.showsProperties(h) && !m.isFolded(h)
+}
+
+// propertyIndent is the indentation drawn before h's property lines: the
+// level+1 spaces orgtd writes before its drawer, and org's convention for
+// the body too, so the properties line up with body text written that
+// way, which is shown with its indentation from the file.
+func propertyIndent(h *org.Headline) string {
+	return strings.Repeat(" ", h.Level+1)
+}
+
+// appendPropertyLines appends a row per property in h's drawer, in drawer
+// order, numbered from 0 (see row.prop). The drawer's own :PROPERTIES: and :END: lines are left out, and
+// so are the colons around each name: a name is set apart from its value
+// by style (see renderPropertyLineWithBg), and the values line up after
+// the widest name. A value too long for the row wraps under itself.
+func (m *Model) appendPropertyLines(dst *[]row, h *org.Headline, avail int) {
+	idx := 0
+	width := 0
+	for _, k := range h.PropertyOrder {
+		width = max(width, displayWidth(k))
+	}
+	avail -= displayWidth(propertyIndent(h)) + width + propertyGap
+	for _, k := range h.PropertyOrder {
+		key := k
+		for _, seg := range wrapBodyLine(h.Properties[k], avail) {
+			*dst = append(*dst, row{headline: h, level: h.Level + 1, kind: rowBody, text: seg, bodyIdx: idx, prop: true, propKey: key, propWidth: width})
+			key = ""
+			idx++
+		}
 	}
 }
 

@@ -26,7 +26,10 @@ type Model struct {
 	// git is the repository files are saved to (see gitsave.go).
 	git *gitState
 
-	collapsed      map[*org.Headline]bool
+	collapsed map[*org.Headline]bool
+	// propsShown holds the unfolded entries showing their property
+	// drawer, a second layer of unfolding (see propertiesShown).
+	propsShown     map[*org.Headline]bool
 	dirty          map[*org.File]bool     // derived from history; see recomputeDirty
 	dirtyHeadlines map[*org.Headline]bool // derived from history; see recomputeDirty
 
@@ -279,6 +282,7 @@ func New(ws *workspace.Workspace, opts ...Option) Model {
 		ws:             ws,
 		git:            newGitState(),
 		collapsed:      make(map[*org.Headline]bool),
+		propsShown:     make(map[*org.Headline]bool),
 		dirty:          make(map[*org.File]bool),
 		dirtyHeadlines: make(map[*org.Headline]bool),
 		history:        newUndoHistory(),

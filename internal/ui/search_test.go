@@ -649,7 +649,8 @@ func foldedParserBody(t *testing.T) (Model, *org.Headline) {
 	t.Helper()
 	m := New(loadFixture(t))
 	m.cursor = findRow(t, m, "Implement the org file parser")
-	m = sendKey(m, "tab")
+	m = sendKey(m, "z") // not Tab, which would show its properties
+	m = sendKey(m, "c")
 	parser := m.currentHeadline()
 	if !m.collapsed[parser] {
 		t.Fatalf("fixture assumption broken: entry didn't fold")

@@ -317,10 +317,10 @@ done_color              = "#00d75f"  # the DONE keyword
 cancelled_color         = "#585858"  # the CANCELLED keyword
 tag_color               = "#00d7d7"  # an entry's ":tag:" text
 done_title_color        = "#767676"  # a DONE/CANCELLED entry's (struck-through) title
-status_color            = "#767676"  # muted status/info text (the status line's directory path, register/overflow summaries, the visual-mode banner)
+status_color            = "#767676"  # muted status/info text (the status line's directory path, register/overflow summaries, the visual-mode banner, an unfolded entry's property names)
 timestamp_color         = "#ff87ff"  # a SCHEDULED/DEADLINE/CREATED/CLOSED date
 error_color             = "#d7005f"  # an error message on the command line
-body_color              = "#a8a8a8"  # an entry's free-text body lines
+body_color              = "#a8a8a8"  # an entry's free-text body lines (italic) and property values (upright)
 caret_fg                = "#000000"  # the command line's text-cursor caret
 caret_bg                = "#ffffff"
 highlight_bg            = "#585858"  # the highlighted candidate in an overlay list (the "R"/status picker, insert mode's "Meetings:" list)
@@ -566,7 +566,14 @@ orgtd opens in the agenda, or whichever view, file or folder
 - **Files and folders** (`:edit <path>`, `:e <path>`) — the outline of one
   file, or of every file directly in one folder: a header row per file,
   then its headlines and any free-text body underneath them, all
-  foldable. The path is relative to `--dir`: `:e .` shows the files right
+  foldable. An entry's property drawer stays out of sight until you
+  unfold the entry a second time (see `Tab`, under Navigation, below),
+  and then shows between its title and its body, compactly: no
+  `:PROPERTIES:` and `:END:` lines, and each property as its name,
+  without the colons, in `status_color`, then its value, lined up after
+  the longest name, in `body_color` but upright, unlike the body's
+  italic (`CREATED  [2026-12-16 Wed 22:18]`). `:calendar` and
+  `:meeting-tags` never show them. The path is relative to `--dir`: `:e .` shows the files right
   in `--dir` itself (not those in its subfolders), `:e projects` (or
   `:e projects/`) those right in `projects/`, and `:e notes` or
   `:e projects/house.org` just that one file — without a header row of
@@ -920,8 +927,8 @@ empty.
 
 Everything operates on whole outline entries, not characters — `dd`
 deletes a headline and its subtree, `j`/`k` move entry by entry (an
-entry's own body text moves and highlights with it, never as a separate
-stop), and so on.
+entry's own body text and properties move and highlight with it, never
+as a separate stop), and so on.
 
 ### Navigation
 
@@ -935,7 +942,7 @@ stop), and so on.
 | `ctrl-d` / `ctrl-u` | Half-page down / up |
 | `Page Down` / `Page Up` | Full-page down / up. A page is what fits on screen, body and wrapped lines included, and the view scrolls with the cursor, so a page turn never skips anything unseen. The cursor settles on the start of an entry, so a page can come up a little short; an entry taller than a page is stepped past whole |
 | `ctrl-e` / `ctrl-y` | Scroll the view down/up by one line, like vim — the cursor stays put unless the scroll would push it off-screen, in which case it's dragged along just enough to stay visible |
-| `Tab`, `za`/`zo`/`zc`, `zA`/`zO`/`zC` | Vim-style folds. `zo` opens, `zc` closes, `za`/`Tab` toggles the current entry's fold, one level only; `zc` on an entry that is already closed (or has nothing to fold) closes its parent instead and moves the cursor there. A count repeats them: `2zc` closes the entry then its parent; `2zo` opens the entry and its children's folds. `zA`/`zO`/`zC` act on the whole subtree recursively (`zA` opens it if the entry is folded, closes it otherwise). On a file's own row, `zA`/`zO`/`zC` act on every entry in the file at once (`zA` opens them all if every one is folded, closes them all otherwise); the one-level `za`/`zo`/`zc` do nothing there, since the file itself can't be folded. A folded entry shows how many descendants it hides, as a muted `(N)` after its title (entries hidden by `hide_closed_after` aren't counted). An entry too wide for one line can be folded even with no body or children — see Long entries, below |
+| `Tab`, `za`/`zo`/`zc`, `zA`/`zO`/`zC` | Vim-style folds, with a second layer for properties. `zo` opens, `zc` closes, `za`/`Tab` toggles the current entry's fold, one level only; `zc` on an entry that is already closed (or has nothing to fold) closes its parent instead and moves the cursor there. A count repeats them: `2zc` closes the entry then its parent; `2zo` opens the entry and its children's folds. `zA`/`zO`/`zC` act on the whole subtree recursively (`zA` opens it if the entry is folded, closes it otherwise). On a file's own row, `zA`/`zO`/`zC` act on every entry in the file at once (`zA` opens them all if every one is folded, closes them all otherwise); the one-level `za`/`zo`/`zc` do nothing there, since the file itself can't be folded. A folded entry shows how many descendants it hides, as a muted `(N)` after its title (entries hidden by `hide_closed_after` aren't counted). An entry too wide for one line can be folded even with no body or children — see Long entries, below. An entry's properties (see Files and folders, under Views) are its second layer: `zo` or `Tab` on an entry already open shows them — on a leaf with nothing but properties, the first one does, and its `·` turns to `▼` while they show — so `Tab` cycles an entry folded → open → open with properties → folded, as org-mode's does. Closing an entry, by `zc`, `Tab`, `zC`, `zM` or `zm`, hides its properties along with the rest, so it opens without them next time. `zO`, `zR` and `zr` never show properties: an outline opened whole stays free of them |
 | `zm`/`zr`, `zM`/`zR` | Vim-style fold levels, for every entry in the view at once — every file in a folder view, the one file in a file's own view, and the events and records in `:calendar` and `:meeting-tags`. Each window has a fold level, as vim's `foldlevel`: entries nested deeper than it are folded, the rest open. `zm` folds one level more and `zr` one level less, `zM` folds everything and `zR` opens everything, long entries included. A count moves several levels (`2zr`). Nesting is counted as the view shows it: a top-level entry is level 1, and an entry right under it level 2 however many stars it has. `zr` stops once everything is open, so one `zm` after it always folds the deepest level. Until the first of these, the level counts as everything open, so a first `zm` folds just the deepest level. `zo`/`zc` and the rest still fold single entries without changing the level, and the next `zm`/`zr` refolds everything from it, as in vim. They do nothing in the agenda, `:tags` and other views without folds |
 | `Enter` | In agenda, `:tags` or `:snippets` view, jump to that item's real place, in its folder (see Files and folders, under Views). In calendar view, on an item attached to a meeting via `gM` (see below), same thing — a no-op on the meeting's own row, since `calendar_file` isn't part of the outline at all |
 | `ctrl-o` / `gi` | Jump back / forward through the jump list — vim's own `ctrl-o`/`ctrl-i`, tracking where you were before a "large" move: `gg`/`G`, `{`/`}`, a confirmed search (`/`/`?`, not `n`/`N` repeats), jumping to a mark (`'<letter>`) or to the review target (`gc`, which switches to the item's folder if the current view doesn't show it), and switching views entirely (`:agenda`, `Enter` from it, `:calendar`, `:e`, ...) — never for `j`/`k` or fold/edit commands, or the list would be useless clutter. Bound to `gi` rather than `ctrl-i`: in a plain terminal `ctrl-i` and `Tab` are the same byte, so there's no way to bind it separately from the fold-toggle key above. A no-op at either end of the list |

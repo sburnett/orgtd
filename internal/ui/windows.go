@@ -251,6 +251,12 @@ func (m *Model) relocateRow(r row) int {
 		return i
 	}
 	h := r.headline // a body line is hidden by its own headline's fold
+	if r.prop {
+		// Its entry's properties are hidden, if not the entry itself.
+		if i := indexOfRow(m.rows, row{headline: h}); i >= 0 {
+			return i
+		}
+	}
 	if r.kind != rowBody {
 		h = h.Parent
 	}

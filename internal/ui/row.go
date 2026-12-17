@@ -26,7 +26,8 @@ const (
 	rowFile
 
 	// rowBody is one line of a headline's free-text body, shown under its
-	// title when expanded (see appendBodyLines). text is that line, which
+	// title when expanded (see appendBodyLines), or of its property
+	// drawer (see row.prop). text is that line, which
 	// may itself be empty — a blank line in the body — so kind, not
 	// text != "", is the reliable marker. headline is still set to the
 	// owning headline (not nil), so commands like i/dd/r/gd resolve to it
@@ -114,6 +115,16 @@ type row struct {
 	wrapSeg    int          // rowBody: which of wrap.segs this row shows
 	text       string       // rowSection: the title; rowBody: the body line; rowText: the line
 
+	// rowBody standing in for a line of the entry's property drawer,
+	// rather than its body (see appendPropertyLines): numbered by bodyIdx
+	// apart from the body's rows, which keep their numbers whether the
+	// properties show or not; text is (this row's share of) the value, propKey the property's name — "" on a
+	// wrapped value's later rows — and propWidth the widest name in the
+	// drawer, so the values line up.
+	prop      bool
+	propKey   string
+	propWidth int
+
 	// rowBody standing in for a later line of a wrapped entry, rather than
 	// a body line (see appendEntryContinuations): entryLine is which line,
 	// always > 0, and continues the kind of row it continues.
@@ -162,7 +173,7 @@ func sameRow(a, b row) bool {
 	case a.kind == rowFile || b.kind == rowFile:
 		return a.kind == b.kind && a.file == b.file
 	case a.kind == rowBody || b.kind == rowBody:
-		return a.kind == b.kind && a.headline == b.headline && a.bodyIdx == b.bodyIdx
+		return a.kind == b.kind && a.headline == b.headline && a.prop == b.prop && a.bodyIdx == b.bodyIdx
 	case a.headline != nil || b.headline != nil:
 		// Covers plain headline rows and the rowCalendarEvent variant
 		// alike — that flag doesn't change what row a headline points

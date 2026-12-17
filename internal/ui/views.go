@@ -60,6 +60,12 @@ type viewSpec struct {
 	// revealRow).
 	folds bool
 
+	// properties reports whether an unfolded entry shows its property
+	// drawer (see showsProperties): in the outline's own views, where
+	// entries are edited, but not in :calendar or :meeting-tags, whose
+	// properties are machine-written.
+	properties bool
+
 	// empty is the message shown when the view has no rows. Nil means the
 	// generic "No org files found."
 	empty func(m *Model) string
@@ -93,8 +99,9 @@ var viewSpecs [numViews]viewSpec
 func init() {
 	viewSpecs = [numViews]viewSpec{
 		pathView: {
-			build: (*Model).appendPathRows,
-			folds: true,
+			build:      (*Model).appendPathRows,
+			folds:      true,
+			properties: true,
 			empty: func(m *Model) string {
 				return fmt.Sprintf("No org files in %s.", m.scopeLabel())
 			},

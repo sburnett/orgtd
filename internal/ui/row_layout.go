@@ -513,9 +513,13 @@ func (m Model) timestampRender(h *org.Headline, bg lipgloss.TerminalColor) func(
 
 // foldColumn is the arrow column of an entry's row: down or right for an
 // entry that can be unfolded, or none (blank for a calendar event, a
-// small dot for an outline leaf).
+// small dot for an outline leaf). A leaf showing its properties is open,
+// and points down; hidden ones don't count, so they add no arrows.
 func (m Model) foldColumn(h *org.Headline, none string, bg lipgloss.TerminalColor) string {
 	if !m.hasFoldableContent(h) {
+		if m.propertiesShown(h) {
+			return bgSpan(bg, "▼")
+		}
 		return bgSpan(bg, none)
 	}
 	if m.isFolded(h) {

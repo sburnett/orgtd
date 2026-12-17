@@ -437,6 +437,9 @@ func (m Model) renderBodyLineWithBg(r row, bg lipgloss.TerminalColor) string {
 	}
 	indent := m.indentGuides(owner, r.level, m.guideScope(), bg)
 	blanks := bgSpan(bg, "     ") + indent + bgSpan(bg, "  ") // mark + lock + meeting + dirty gutter + space, then indent, then fold + space
+	if r.prop {
+		return blanks + m.renderPropertyLineWithBg(r, bg)
+	}
 	style := m.fadeIfImmutable(m.bodyStyle(), r.headline).Background(bg)
 	text := expandLeadingTabs(strings.TrimRight(r.text, " \t"))
 	if r.wrap != nil && m.activeSearchQuery() != "" {
@@ -449,6 +452,23 @@ func (m Model) renderBodyLineWithBg(r row, bg lipgloss.TerminalColor) string {
 		})
 	}
 	return blanks + m.renderTitleForDisplay(text, style, m.activeSearchQuery())
+}
+
+// renderPropertyLineWithBg renders a property drawer line (see
+// appendPropertyLines) past its indent: indented as the drawer is in the
+// file (see propertyIndent), the name in the muted status
+// color, padded to the drawer's widest so the values line up, then the
+// value in the body's color. Neither is the body's italic, so a drawer
+// reads as a two-column table set apart from the text below it.
+func (m Model) renderPropertyLineWithBg(r row, bg lipgloss.TerminalColor) string {
+	keyStyle := m.fadeIfImmutable(m.statusStyle(), r.headline).Background(bg)
+	valStyle := m.fadeIfImmutable(m.bodyStyle().Italic(false), r.headline).Background(bg)
+	pad := strings.Repeat(" ", max(r.propWidth-displayWidth(r.propKey), 0)+propertyGap)
+	key := keyStyle.Render(r.propKey) + bgSpan(bg, pad)
+	if r.propKey == "" {
+		key = bgSpan(bg, pad)
+	}
+	return bgSpan(bg, propertyIndent(r.headline)) + key + m.renderTitleForDisplay(strings.TrimRight(r.text, " \t"), valStyle, "")
 }
 
 func planningSummary(h *org.Headline) string {

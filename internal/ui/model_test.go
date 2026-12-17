@@ -696,10 +696,13 @@ func TestFoldOnLeafIsNoop(t *testing.T) {
 	m.height = 20
 
 	// Row 0 is a file header; row 1 is a leaf headline (no children).
+	// Without its properties, it has nothing to fold.
 	m.cursor = 1
 	if m.rows[1].headline == nil || len(m.rows[1].headline.Children) != 0 {
 		t.Fatalf("fixture assumption broken: row 1 is not a leaf headline")
 	}
+	dropProperties(m.rows[1].headline)
+	m.rebuildRows()
 	before := len(m.rows)
 	m = sendKey(m, "tab")
 	if len(m.rows) != before {

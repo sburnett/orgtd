@@ -61,6 +61,8 @@ func TestFoldOpenNoopWithoutChildren(t *testing.T) {
 	ws := loadFixture(t)
 	m := New(ws)
 	m.cursor = findRow(t, m, "Call the vet about Fido's checkup") // a leaf
+	dropProperties(m.currentHeadline())                           // with nothing to show
+	m.rebuildRows()
 	before := len(m.rows)
 
 	m = sendKey(m, "z")

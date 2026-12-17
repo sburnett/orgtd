@@ -361,7 +361,7 @@ func (a *spliceAction) insert(m *Model) *org.Headline {
 // previous sibling, else nil (the caller falls back to the file row).
 func (a *spliceAction) remove(m *Model) *org.Headline {
 	a.siblings().Splice(a.index, len(a.headlines), nil)
-	org.Walk(a.headlines, func(h *org.Headline) { delete(m.collapsed, h) })
+	org.Walk(a.headlines, func(h *org.Headline) { delete(m.collapsed, h); delete(m.propsShown, h) })
 	a.inTree = false
 	return a.siblings().NearestTo(a.index)
 }
@@ -509,7 +509,8 @@ func (m *Model) focusTarget(h *org.Headline, f *org.File) {
 // spliceReplace replaces the contiguous run oldSet — which must
 // currently occupy consecutive positions in a single parent's children
 // (or a file's top-level list) — with newSet, carrying over oldSet's own
-// fold state to the first element of newSet. Used for both directions of
+// fold state, and whether it shows its properties, to the first element
+// of newSet. Used for both directions of
 // a subtreeReplaceAction: forward (old -> new) and its exact inverse
 // (new -> old).
 func (m *Model) spliceReplace(oldSet, newSet []*org.Headline) {
@@ -519,13 +520,17 @@ func (m *Model) spliceReplace(oldSet, newSet []*org.Headline) {
 	first := oldSet[0]
 
 	wasCollapsed, known := m.collapsed[first]
-	org.Walk(oldSet, func(h *org.Headline) { delete(m.collapsed, h) })
+	propsShown := m.propsShown[first]
+	org.Walk(oldSet, func(h *org.Headline) { delete(m.collapsed, h); delete(m.propsShown, h) })
 
 	for _, n := range newSet {
 		n.Parent = first.Parent
 	}
 	if known && len(newSet) > 0 {
 		m.collapsed[newSet[0]] = wasCollapsed
+	}
+	if propsShown && len(newSet) > 0 {
+		m.propsShown[newSet[0]] = true
 	}
 
 	if f, parent, idx := m.ws.Locate(first); idx >= 0 {
