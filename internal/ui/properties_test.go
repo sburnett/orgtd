@@ -120,8 +120,13 @@ func TestLeafWithOnlyPropertiesShowsThemOnFirstTab(t *testing.T) {
 }
 
 func TestOpeningEverythingLeavesPropertiesHidden(t *testing.T) {
-	m := New(loadFixture(t))
-	for _, keys := range [][]string{{"z", "R"}, {"z", "O"}} {
+	// From everything folded: zO and zR opening folds stop short of
+	// properties (see TestSecondZOShowsPropertiesThroughoutTheSubtree and
+	// TestSecondZRShowsEveryEntrysProperties), and zr never shows them.
+	for _, keys := range [][]string{{"z", "R"}, {"z", "r"}, {"z", "O"}, {"z", "R", "z", "r"}} {
+		m := New(loadFixture(t))
+		m = sendKey(m, "z")
+		m = sendKey(m, "M")
 		m.cursor = findRow(t, m, "Ship orgtd v0.1")
 		for _, k := range keys {
 			m = sendKey(m, k)
@@ -221,5 +226,102 @@ func TestCalendarEventsDoNotShowProperties(t *testing.T) {
 	m.view = calendarView
 	if m.showsProperties(h) {
 		t.Errorf("showsProperties in calendarView = true, want only the outline's file and folder views")
+	}
+}
+
+func TestSecondZOShowsPropertiesThroughoutTheSubtree(t *testing.T) {
+	m := New(loadFixture(t))
+	m.cursor = findRow(t, m, "Ship orgtd v0.1")
+	ship := m.currentHeadline()
+	m = sendKey(m, "z")
+	m = sendKey(m, "C")
+
+	// The first zO only opens the subtree.
+	m = sendKey(m, "z")
+	m = sendKey(m, "O")
+	for _, r := range m.rows {
+		if r.prop {
+			t.Fatalf("first zO showed properties: %+v", r)
+		}
+	}
+	if m.isFolded(ship) {
+		t.Fatalf("first zO didn't open the subtree")
+	}
+
+	// The second, with everything open, shows every entry's properties.
+	m = sendKey(m, "z")
+	m = sendKey(m, "O")
+	for _, c := range ship.Children {
+		if !m.propertiesShown(c) {
+			t.Errorf("%q: properties hidden after the second zO", c.Title)
+		}
+	}
+	// And no further: the next subtree is left alone.
+	other := m.rows[findRow(t, m, "Quarterly planning")].headline
+	for _, c := range other.Children {
+		if m.propertiesShown(c) {
+			t.Errorf("%q, outside the subtree: properties shown", c.Title)
+		}
+	}
+
+	// zC hides them all again.
+	m.cursor = findRow(t, m, "Ship orgtd v0.1")
+	m = sendKey(m, "z")
+	m = sendKey(m, "C")
+	m = sendKey(m, "z")
+	m = sendKey(m, "O")
+	for _, c := range ship.Children {
+		if m.propertiesShown(c) {
+			t.Errorf("%q: properties shown after zC then zO", c.Title)
+		}
+	}
+}
+
+func TestSecondZOOnAFileRowShowsPropertiesOfEveryEntry(t *testing.T) {
+	m := New(loadFixture(t))
+	m.cursor = slices.IndexFunc(m.rows, func(r row) bool { return r.kind == rowFile && r.file.Headlines[0].Title == vetTitle })
+	if m.cursor < 0 {
+		t.Fatalf("no row for inbox.org")
+	}
+	m = sendKey(m, "z")
+	m = sendKey(m, "O") // opens the long entry folded for its width, if any
+	m = sendKey(m, "z")
+	m = sendKey(m, "O")
+	for _, title := range []string{vetTitle, rfcTitle} {
+		if h := m.rows[findRow(t, m, title)].headline; !m.propertiesShown(h) {
+			t.Errorf("%q: properties hidden after zO zO on the file's row", title)
+		}
+	}
+}
+
+func TestSecondZRShowsEveryEntrysProperties(t *testing.T) {
+	m := New(loadFixture(t))
+	m = sendKey(m, "z")
+	m = sendKey(m, "M")
+	m = sendKey(m, "z")
+	m = sendKey(m, "R")
+	for _, r := range m.rows {
+		if r.prop {
+			t.Fatalf("first zR showed properties: %+v", r)
+		}
+	}
+
+	m = sendKey(m, "z")
+	m = sendKey(m, "R")
+	for _, title := range []string{vetTitle, rfcTitle, "Write the design document", "Draft the Q4 goals doc"} {
+		if h := m.rows[findRow(t, m, title)].headline; !m.propertiesShown(h) {
+			t.Errorf("%q: properties hidden after the second zR", title)
+		}
+	}
+
+	// zM hides them all again, so the next zR opens without them.
+	m = sendKey(m, "z")
+	m = sendKey(m, "M")
+	m = sendKey(m, "z")
+	m = sendKey(m, "R")
+	for _, r := range m.rows {
+		if r.prop {
+			t.Fatalf("zR after zM showed properties: %+v", r)
+		}
 	}
 }

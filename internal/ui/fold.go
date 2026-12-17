@@ -115,7 +115,7 @@ func openLevels(collapsed map[*org.Headline]bool, h *org.Headline, levels int) {
 
 // subtreeFoldTargets returns the subtrees the recursive fold commands
 // (zO/zC/zA) act on: the current headline's own, if it has anything to
-// fold, or on a file's header row, each of the file's top-level
+// fold or properties to show, or on a file's header row, each of the file's top-level
 // headlines that does — the file itself can't be folded, so the
 // one-level commands (zo/zc/za) do nothing there.
 func (m *Model) subtreeFoldTargets() []*org.Headline {
@@ -129,7 +129,7 @@ func (m *Model) subtreeFoldTargets() []*org.Headline {
 	}
 	var targets []*org.Headline
 	for _, h := range candidates {
-		if h != nil && !m.hiddenAsStaleDone(h) && (m.hasFoldableContent(h) || m.propertiesShown(h)) {
+		if h != nil && !m.hiddenAsStaleDone(h) && (m.hasFoldableContent(h) || m.showsProperties(h)) {
 			targets = append(targets, h)
 		}
 	}
@@ -156,8 +156,50 @@ func (m *Model) setSubtreeFolds(targets []*org.Headline, collapsed bool) {
 
 // foldOpenAll ("zO") reveals the current headline's entire subtree,
 // recursively — on a file's row, every one of its headlines' subtrees.
+// Like zo, it opens a second layer: once nothing in them is folded, it
+// shows every entry's properties too.
 func (m *Model) foldOpenAll() {
-	m.setSubtreeFolds(m.subtreeFoldTargets(), false)
+	targets := m.subtreeFoldTargets()
+	if !m.subtreesOpen(targets) {
+		m.setSubtreeFolds(targets, false)
+		return
+	}
+	m.pendingCount = 0
+	for _, h := range targets {
+		m.walkShown(h, func(d *org.Headline) {
+			if m.showsProperties(d) {
+				m.propsShown[d] = true
+			}
+		})
+	}
+	m.rebuildRows()
+}
+
+// subtreesOpen reports whether nothing in targets' subtrees is folded,
+// leaving out entries hidden as stale DONE ones (see hiddenAsStaleDone).
+func (m *Model) subtreesOpen(targets []*org.Headline) bool {
+	open := true
+	for _, h := range targets {
+		m.walkShown(h, func(d *org.Headline) {
+			if m.hasFoldableContent(d) && m.isFolded(d) {
+				open = false
+			}
+		})
+	}
+	return open
+}
+
+// walkShown calls f on h and each of its descendants the outline shows
+// when they're unfolded: not those hidden as stale DONE entries, nor
+// anything under them.
+func (m *Model) walkShown(h *org.Headline, f func(*org.Headline)) {
+	if m.hiddenAsStaleDone(h) {
+		return
+	}
+	f(h)
+	for _, c := range h.Children {
+		m.walkShown(c, f)
+	}
 }
 
 // foldCloseAll ("zC") hides the current headline's entire subtree,
@@ -311,9 +353,21 @@ func (m *Model) foldCloseEverything() {
 
 // foldOpenEverything ("zR") sets the fold level to the view's deepest
 // nesting, opening every fold in it — long entries' too (see
-// overflows).
+// overflows). Like zO, it opens a second layer: once nothing in the view
+// is folded, it shows every entry's properties too.
 func (m *Model) foldOpenEverything() {
 	m.pendingCount = 0
 	targets := m.foldTargets()
-	m.applyFoldLevel(targets, m.maxFoldLevel(targets))
+	for _, t := range targets {
+		if m.hasFoldableContent(t.h) && m.isFolded(t.h) {
+			m.applyFoldLevel(targets, m.maxFoldLevel(targets))
+			return
+		}
+	}
+	for _, t := range targets {
+		if m.showsProperties(t.h) {
+			m.propsShown[t.h] = true
+		}
+	}
+	m.rebuildKeepingCursor()
 }
