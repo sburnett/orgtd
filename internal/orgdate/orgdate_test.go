@@ -506,3 +506,47 @@ func TestChangeState(t *testing.T) {
 		t.Errorf("repeating TODO->NEXT = %+v, want a plain keyword change", sc)
 	}
 }
+
+func TestParseDeadlineInputKeepsRepeaterAndWarningCookies(t *testing.T) {
+	now := time.Date(2026, 11, 17, 10, 0, 0, 0, time.Local) // a Tuesday
+	for _, c := range []struct{ input, want string }{
+		{"2026-12-25 +1w", "2026-12-25 Fri +1w"},
+		{"2026-12-25 Fri ++2d", "2026-12-25 Fri ++2d"},
+		{"2026-12-25 14:30 .+1m", "2026-12-25 Fri 14:30 .+1m"},
+		{"3d +1y", "2026-11-20 Fri +1y"},
+		{"next tue .+1w", "2026-11-24 Tue .+1w"},
+		{"2026-12-25 -3d", "2026-12-25 Fri -3d"},
+		{"2026-12-25 +1w -3d", "2026-12-25 Fri +1w -3d"},
+		{"2026-12-25 -3d +1w", "2026-12-25 Fri +1w -3d"}, // org's order
+		// Alone, a signed offset is still an offset, not a cookie.
+		{"+3d", "2026-11-20 Fri"},
+		{"-1w", "2026-11-10 Tue"},
+		{"+1w -3d", "2026-11-24 Tue -3d"},
+	} {
+		got, err := ParseDeadlineInput(c.input, now)
+		if err != nil {
+			t.Errorf("ParseDeadlineInput(%q): %v", c.input, err)
+			continue
+		}
+		if got.Raw != c.want {
+			t.Errorf("ParseDeadlineInput(%q) = %q, want %q", c.input, got.Raw, c.want)
+		}
+	}
+	for _, bad := range []string{"2026-12-25 +1w +2w", "2026-12-25 -1d -2d", "2026-12-25 +1h"} {
+		if got, err := ParseDeadlineInput(bad, now); err == nil {
+			t.Errorf("ParseDeadlineInput(%q) = %q, want an error", bad, got.Raw)
+		}
+	}
+}
+
+func TestPrefillInputKeepsCookies(t *testing.T) {
+	for raw, want := range map[string]string{
+		"2026-12-25 Fri":           "2026-12-25",
+		"2026-12-25 Fri 14:30 +1w": "2026-12-25 14:30 +1w",
+		"2026-12-25 Fri .+1m -3d":  "2026-12-25 .+1m -3d",
+	} {
+		if got := PrefillInput(&org.Timestamp{Raw: raw}); got != want {
+			t.Errorf("PrefillInput(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}

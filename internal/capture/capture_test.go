@@ -105,6 +105,11 @@ func TestParseDateAcceptsWhatGdAccepts(t *testing.T) {
 	if _, err := ParseDate("whenever", now); err == nil {
 		t.Error("ParseDate(whenever) succeeded")
 	}
+	for _, in := range []string{"2026-12-25 +1w", "3d -1d"} {
+		if got, err := ParseDate(in, now); err == nil {
+			t.Errorf("ParseDate(%q) = %q, want it refused: a capture's dates can't repeat", in, got)
+		}
+	}
 }
 
 func TestAppendEntryIsAPureAppend(t *testing.T) {

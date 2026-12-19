@@ -294,3 +294,37 @@ func TestTimestampPromptCtrlUAndCtrlW(t *testing.T) {
 		t.Errorf("ctrl-u = %q, want it cleared", got)
 	}
 }
+
+// onRepeatingDeadline is insert mode on an entry whose deadline repeats,
+// the caret on that deadline.
+func onRepeatingDeadline(t *testing.T) Model {
+	t.Helper()
+	m := sendKey(vetEntry(t), "i")
+	m.ins.buf = newTextBuffer("TODO Call the vet\nDEADLINE: <2026-09-12 Sat +1w>")
+	m.ins.buf.row, m.ins.buf.col = 1, len("DEADLINE: ")
+	m.clock = func() time.Time { return time.Date(2026, 11, 17, 10, 0, 0, 0, time.Local) }
+	return m
+}
+
+func TestDateFieldTakesARepeater(t *testing.T) {
+	m := onRepeatingDeadline(t)
+	m = sendKey(m, "enter")
+	m = typeKeys(m, "next tue ++2w -3d")
+	if got, _ := m.datePreview(); !strings.Contains(got, "→ Tue 2026-11-24 ++2w -3d, in 7 days") {
+		t.Errorf("preview = %q, want the date with its cookies", got)
+	}
+	m = sendKey(m, "enter")
+	if got := m.ins.buf.lines[1]; got != "DEADLINE: <2026-11-24 Tue ++2w -3d>" {
+		t.Errorf("line = %q, want the typed repeater and warning kept", got)
+	}
+}
+
+func TestTypingADateWithoutARepeaterReplacesTheOldOne(t *testing.T) {
+	m := onRepeatingDeadline(t)
+	m = sendKey(m, "enter")
+	m = typeKeys(m, "2026-12-25")
+	m = sendKey(m, "enter")
+	if got := m.ins.buf.lines[1]; got != "DEADLINE: <2026-12-25 Fri>" {
+		t.Errorf("line = %q, want the typed date alone, the old repeater gone", got)
+	}
+}

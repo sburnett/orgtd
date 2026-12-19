@@ -47,11 +47,16 @@ func CreatedStamp(t time.Time) string {
 
 // ParseDate resolves a typed date the way the desktop's "gd" does — an
 // exact date, "3d"/"2w" shorthand, or a phrase like "next tue" — and
-// returns it in the form Capture.Scheduled/Deadline hold.
+// returns it in the form Capture.Scheduled/Deadline hold. Unlike "gd",
+// it refuses a repeater or warning cookie ("+1w", "-3d"): those fields
+// hold a bare date.
 func ParseDate(input string, now time.Time) (string, error) {
 	ts, err := orgdate.ParseDeadlineInput(input, now)
 	if err != nil {
 		return "", err
+	}
+	if _, cookies, _ := orgdate.SplitCookies(ts.Raw); cookies != "" {
+		return "", fmt.Errorf("invalid date %q (a repeater or warning period like %q can't be set here)", input, cookies)
 	}
 	return orgdate.PrefillInput(ts), nil
 }

@@ -172,32 +172,85 @@ func fuzzyDate(input string, today time.Time) (time.Time, bool) {
 	return t, true
 }
 
+// repeaterCookieRe and warningCookieRe match one whole word of a date
+// as a repeater ("+1w", "++2d", ".+1m") or warning ("-3d") cookie; see
+// repeaterRe and warningRe.
+var (
+	repeaterCookieRe = regexp.MustCompile(`^(\+\+|\.\+|\+)\d+[dwmy]$`)
+	warningCookieRe  = regexp.MustCompile(`^-\d+[dwmy]$`)
+)
+
+// SplitCookies splits a date's trailing repeater and warning cookies off
+// it, "2026-12-25 Fri +1w -3d" into "2026-12-25 Fri" and "+1w -3d". The
+// cookies may come in either order, at most one of each, and come back
+// in org-mode's: repeater, then warning. Something must be left of the
+// date, so a lone "+3d" or "-1w" is the date itself (an offset, to
+// resolveDeadlineDate), not a cookie.
+func SplitCookies(input string) (date, cookies string, err error) {
+	fields := strings.Fields(input)
+	var repeater, warning string
+	for len(fields) > 1 {
+		last := fields[len(fields)-1]
+		var slot *string
+		var kind string
+		switch {
+		case repeaterCookieRe.MatchString(last):
+			slot, kind = &repeater, "repeater"
+		case warningCookieRe.MatchString(last):
+			slot, kind = &warning, "warning period"
+		}
+		if slot == nil {
+			break
+		}
+		if *slot != "" {
+			return "", "", fmt.Errorf("invalid date %q (more than one %s)", input, kind)
+		}
+		*slot = last
+		fields = fields[:len(fields)-1]
+	}
+	return strings.Join(fields, " "), strings.TrimSpace(repeater + " " + warning), nil
+}
+
 // ParseDeadlineInput parses a typed date into an active org timestamp
-// suitable for DEADLINE.
+// suitable for DEADLINE: any date resolveDeadlineDate takes, optionally
+// followed by a repeater and a warning cookie (see SplitCookies), which
+// are kept on the timestamp.
 func ParseDeadlineInput(input string, now time.Time) (*org.Timestamp, error) {
-	t, hasTime, err := resolveDeadlineDate(input, now)
+	date, cookies, err := SplitCookies(input)
 	if err != nil {
+		return nil, err
+	}
+	t, hasTime, err := resolveDeadlineDate(date, now)
+	if err != nil {
+		if cookies != "" {
+			err = fmt.Errorf(`invalid date %q (try "2026-12-25 +1w", "next tue .+1m", or "3d -1d")`, input)
+		}
 		return nil, err
 	}
 	format := "2006-01-02 Mon"
 	if hasTime {
 		format = "2006-01-02 Mon 15:04"
 	}
-	return &org.Timestamp{Active: true, Raw: t.Format(format)}, nil
+	return &org.Timestamp{Active: true, Raw: strings.TrimSpace(t.Format(format) + " " + cookies)}, nil
 }
 
-// PrefillInput renders ts without its weekday, as a starting point
-// for editing (empty if ts is nil).
+// PrefillInput renders ts without its weekday, but with any cookies, as
+// a starting point for editing (empty if ts is nil).
 func PrefillInput(ts *org.Timestamp) string {
 	if ts == nil {
 		return ""
 	}
-	t, hasTime, err := ParseFlexible(ts.Raw)
+	date, cookies, err := SplitCookies(ts.Raw)
 	if err != nil {
 		return ts.Raw
 	}
-	if hasTime {
-		return t.Format("2006-01-02 15:04")
+	t, hasTime, err := ParseFlexible(date)
+	if err != nil {
+		return ts.Raw
 	}
-	return t.Format("2006-01-02")
+	layout := "2006-01-02"
+	if hasTime {
+		layout = "2006-01-02 15:04"
+	}
+	return strings.TrimSpace(t.Format(layout) + " " + cookies)
 }

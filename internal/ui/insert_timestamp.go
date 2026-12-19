@@ -301,13 +301,17 @@ func (m *Model) datePreview() (text string, isErr bool) {
 	if err != nil {
 		return "  ✗ not a date", true
 	}
-	t, hasTime, err := orgdate.ParseFlexible(ts.Raw)
+	date, cookies, _ := orgdate.SplitCookies(ts.Raw)
+	t, hasTime, err := orgdate.ParseFlexible(date)
 	if err != nil {
 		return "  → " + ts.Raw, false
 	}
 	when := t.Format("Mon 2006-01-02")
 	if hasTime {
 		when += t.Format(" 15:04")
+	}
+	if cookies != "" {
+		when += " " + cookies
 	}
 	return "  → " + when + ", " + relativeDays(orgdate.TruncateToDate(t), orgdate.TruncateToDate(m.now())), false
 }

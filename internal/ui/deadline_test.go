@@ -336,3 +336,11 @@ func TestADatelessLabelInTheBodyIsLeftAlone(t *testing.T) {
 		t.Errorf("body = %q, want the body's mention kept", body)
 	}
 }
+
+func TestGdSetsARepeatingDeadline(t *testing.T) {
+	m := gdOn(t, New(loadFixture(t)), "Call the vet about Fido's checkup")
+	_, h := setDeadlineVia(t, m, "2026-12-25 +1w")
+	if h.Deadline == nil || h.Deadline.Raw != "2026-12-25 Fri +1w" {
+		t.Errorf("deadline = %v, want 2026-12-25 Fri +1w", h.Deadline)
+	}
+}
