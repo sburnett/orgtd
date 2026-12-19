@@ -79,10 +79,72 @@ func TestFoldedEntryOpensItsFirstLayerBeforeItsProperties(t *testing.T) {
 	if got := propertyRows(m, m.cursor); len(got) != 2 {
 		t.Errorf("second zo showed %q, want both properties", got)
 	}
+	// zc closes one layer at a time too: the properties, then the fold.
+	h := m.currentHeadline()
 	m = sendKey(m, "z")
 	m = sendKey(m, "c")
-	if got := propertyRows(m, m.cursor); len(got) != 0 || !m.isFolded(m.currentHeadline()) {
-		t.Errorf("zc left properties %q (folded %v), want the entry folded whole", got, m.isFolded(m.currentHeadline()))
+	if got := propertyRows(m, m.cursor); len(got) != 0 || m.isFolded(h) {
+		t.Errorf("first zc left properties %q (folded %v), want them hidden and the entry still open", got, m.isFolded(h))
+	}
+	m = sendKey(m, "z")
+	m = sendKey(m, "c")
+	if !m.isFolded(h) || m.currentHeadline() != h {
+		t.Errorf("second zc: folded %v, cursor on %v; want the entry folded, cursor still on it", m.isFolded(h), m.currentHeadline())
+	}
+}
+
+func TestZCWithACountClosesTheLayersInTurn(t *testing.T) {
+	m := New(loadFixture(t))
+	m.cursor = findRow(t, m, rfcTitle)
+	h := m.currentHeadline()
+	m = sendKey(m, "tab")
+	if !m.propertiesShown(h) {
+		t.Fatalf("Tab didn't show the properties")
+	}
+	m = sendKey(m, "2")
+	m = sendKey(m, "z")
+	m = sendKey(m, "c")
+	if m.propertiesShown(h) || !m.isFolded(h) {
+		t.Errorf("after 2zc: properties shown %v, folded %v; want hidden and folded", m.propertiesShown(h), m.isFolded(h))
+	}
+}
+
+func TestZCOnLeafHidesItsPropertiesWithoutClosingTheParent(t *testing.T) {
+	m := New(loadFixture(t))
+	m.cursor = findRow(t, m, "Implement the Bubble Tea viewer") // a leaf, with only an ID
+	h := m.currentHeadline()
+	m = sendKey(m, "tab")
+	if !m.propertiesShown(h) {
+		t.Fatalf("Tab didn't show the leaf's properties")
+	}
+	m = sendKey(m, "z")
+	m = sendKey(m, "c")
+	if m.propertiesShown(h) || m.isFolded(h.Parent) || m.currentHeadline() != h {
+		t.Errorf("zc: properties shown %v, parent folded %v, cursor on %v; want just the properties hidden", m.propertiesShown(h), m.isFolded(h.Parent), m.currentHeadline())
+	}
+	// With nothing left open on it, the next zc closes the parent.
+	m = sendKey(m, "z")
+	m = sendKey(m, "c")
+	if !m.isFolded(h.Parent) {
+		t.Errorf("second zc left the parent open")
+	}
+}
+
+func TestZCClosingTheParentFoldsItWhole(t *testing.T) {
+	m := New(loadFixture(t))
+	m.cursor = findRow(t, m, "Ship orgtd v0.1")
+	parent := m.currentHeadline()
+	parent.SetProperty("CREATED", "[2026-09-01 Tue 10:00]")
+	m.rebuildRows()
+	m = sendKey(m, "tab")
+	if !m.propertiesShown(parent) {
+		t.Fatalf("Tab didn't show the parent's properties")
+	}
+	m.cursor = findRow(t, m, "Implement the Bubble Tea viewer") // nothing open on it
+	m = sendKey(m, "z")
+	m = sendKey(m, "c")
+	if !m.isFolded(parent) || m.propertiesShown(parent) {
+		t.Errorf("zc from a child: parent folded %v, properties shown %v; want it folded whole", m.isFolded(parent), m.propertiesShown(parent))
 	}
 }
 

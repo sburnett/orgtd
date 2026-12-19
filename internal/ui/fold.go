@@ -14,21 +14,23 @@ func (m *Model) takeCount() int {
 	return n
 }
 
-// An entry unfolds in two layers, like org-mode's cycling: first its
-// body and children, then its property drawer too (see propertiesShown),
-// which stays out of sight otherwise. Closing an entry closes both at
-// once, so it opens next time without its properties again.
+// An entry unfolds in two layers: first its body and children, then its
+// property drawer too (see propertiesShown), which stays out of sight
+// otherwise. zo and zc open and close one layer at a time; Tab cycles
+// through them like org-mode's cycling, closing both at once. Either way
+// a folded entry opens next time without its properties again.
 
 // toggleFold ("za"/Tab) is vim's za, with a second layer: on a closed
 // fold it opens it, on an open entry with properties to show it shows
-// them (see foldOpen), and otherwise it closes (see foldClose). A count
-// is passed through to whichever of the two it picks.
+// them (see foldOpen), and otherwise it closes the entry whole,
+// properties and all (see closeLayers). A count is passed through to
+// whichever of the two it picks.
 func (m *Model) toggleFold() {
 	if h := m.currentHeadline(); h != nil && m.canOpen(h) {
 		m.foldOpen()
 		return
 	}
-	m.foldClose()
+	m.closeLayers(true)
 }
 
 // canOpen reports whether foldOpen has anything to open on h: a fold, or
@@ -69,25 +71,36 @@ func (m *Model) closeFold(h *org.Headline) {
 	}
 }
 
-// foldClose ("zc") hides the current headline's own children, one level,
-// and its properties.
-// Like vim, a headline with nothing open to close (already folded, or with
-// nothing to fold) closes its parent instead, moving the cursor there. A
+// foldClose ("zc") closes the current headline one layer, mirroring zo:
+// an entry showing its properties hides them and stays open, and
+// otherwise it hides its own children, one level.
+func (m *Model) foldClose() {
+	m.closeLayers(false)
+}
+
+// closeLayers closes the current headline: whole, properties and all
+// (Tab), or else (zc) just its properties, if they're showing. Like vim,
+// a headline with nothing open to close (already folded, or with nothing
+// to fold) closes its parent instead, whole, moving the cursor there. A
 // count N repeats that N times, so it closes the headline and then walks
 // up through its ancestors.
-func (m *Model) foldClose() {
+func (m *Model) closeLayers(whole bool) {
 	for n := m.takeCount(); n > 0; n-- {
 		h := m.currentHeadline()
 		if h == nil {
 			return
 		}
-		if !m.propertiesShown(h) && (!m.hasFoldableContent(h) || m.isFolded(h)) {
-			h = h.Parent
-			if h == nil {
+		switch {
+		case m.propertiesShown(h) && !whole:
+			delete(m.propsShown, h)
+		case m.propertiesShown(h) || (m.hasFoldableContent(h) && !m.isFolded(h)):
+			m.closeFold(h)
+		default:
+			if h = h.Parent; h == nil {
 				return
 			}
+			m.closeFold(h)
 		}
-		m.closeFold(h)
 		m.rebuildRows()
 		m.cursorToHeadline(h)
 	}
